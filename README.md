@@ -43,7 +43,7 @@ Both routes share the same FastAPI → RabbitMQ → Celery → Redis backend, so
 Summary of what's in there:
 - **Problem**: existing GAN- and diffusion-based VTON methods either distort textures/warp garments poorly, or are too slow (25–60s) for real-time use.
 - **Approach**: a Flux-2 Klein backbone (rectified flow transformer) distilled and quantized to Q2, paired with a LoRA adapter trained on a ~90-sample custom dataset (garment images + human images + ComfyUI-generated targets), running fixed-step flow matching at 4 steps.
-- **Result**: ~2s generation on 12 GB VRAM hardware in the optimized configuration, SSIM 0.858 / FID 11.7 / LPIPS 0.039, outperforming evaluated baselines on these metrics.
+- **Result**: ~6-8s generation on 12 GB VRAM hardware in the optimized configuration.
 - **Scaling test**: near-linear throughput scaling across Celery workers (~30 req/min single worker → ~60 req/min with two workers).
 - **Search eval**: 0.78 top-5 precision on text-to-image garment retrieval over a 500-item catalog.
 - **Future work**: broader LoRA training data (body types, skin tones, poses), single-pass full-outfit generation, ControlNet/DensePose conditioning for non-frontal poses, video VTON, and a lighter mobile-oriented model variant.
