@@ -17,9 +17,16 @@ services:
       - redis
       - rabbitmq
 
-  worker:
-    build: ./backend
-    command: celery -A app.core.celery_app worker --loglevel=info -P solo
+  # -----------------------------------------------------------------------
+  # Inpainting worker: SD 1.5 + DensePose + IP-Adapter
+  # Requires a GPU. Consumes the 'gpu-inpainting' queue.
+  # -----------------------------------------------------------------------
+  worker-inpainting:
+    profiles: [inpainting]
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.inpainting
+    command: celery -A app.core.celery_app worker --loglevel=info -P solo -Q gpu-inpainting,cpu-worker
     volumes:
       - ./backend:/app
     environment:
@@ -38,6 +45,54 @@ services:
               count: 1
               capabilities: [ gpu ]
 
+  # -----------------------------------------------------------------------
+  # Transformer worker: Flux 2 via ComfyUI (no direct GPU — offloaded to comfyui)
+  # Consumes the 'gpu-transformer' queue and dispatches jobs over HTTP.
+  # -----------------------------------------------------------------------
+  worker-transformer:
+    profiles: [transformer]
+    build: ./backend
+    command: celery -A app.core.celery_app worker --loglevel=info -P solo -Q gpu-transformer
+    volumes:
+      - ./backend:/app
+    environment:
+      - POSTGRES_SERVER=db
+      - REDIS_HOST=redis
+      - RABBITMQ_HOST=rabbitmq
+    depends_on:
+      - db
+      - redis
+      - rabbitmq
+      - comfyui
+
+  # -----------------------------------------------------------------------
+  # ComfyUI inference server: Flux 2 Klein 4B (GGUF) + ComfyUI-GGUF custom node
+  # GPU assigned here. Exposes port 8188 on the internal network.
+  # -----------------------------------------------------------------------
+  comfyui:
+    profiles: [transformer]
+    image: yanwk/comfyui-boot:cu128-slim
+    ports:
+      - "8188:8188"
+    environment:
+      - CLI_ARGS=--listen 0.0.0.0 --port 8188
+    volumes:
+      - ./backend/custom_nodes:/root/ComfyUI/custom_nodes
+      - ./backend/app/core/weights:/root/ComfyUI/models/unet
+      - ./backend/app/core/weights:/root/ComfyUI/models/clip
+      - ./backend/app/core/weights:/root/ComfyUI/models/vae
+      - ./backend/app/core/weights:/root/ComfyUI/models/loras
+      # Shared media volume: FastAPI writes person images here; ComfyUI reads from input/
+      - ./backend/media:/root/ComfyUI/input
+      - ./backend/media/results:/root/ComfyUI/output
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [ gpu ]
+
   db:
     image: pgvector/pgvector:pg15
     volumes:
@@ -46,19 +101,18 @@ services:
       - POSTGRES_USER=postgres
       - POSTGRES_PASSWORD=password
       - POSTGRES_DB=vton
-    ports:
-      - "5432:5432"
+    # No host port needed — only accessed internally via service name 'db'
 
   redis:
     image: redis:7-alpine
-    ports:
-      - "6379:6379"
+    # No host port needed — only accessed internally via service name 'redis'
 
   rabbitmq:
     image: rabbitmq:3-management
     ports:
-      - "5672:5672"
-      - "15672:15672"
+      # 5672 (AMQP) not exposed — blocked by Windows Hyper-V port reservation
+      # Containers connect via internal Docker network
+      - "15672:15672"  # Management UI only
     environment:
       - RABBITMQ_DEFAULT_USER=guest
       - RABBITMQ_DEFAULT_PASS=guest
