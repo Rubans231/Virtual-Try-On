@@ -5,11 +5,13 @@ import logging
 from app.api.v1.api import api_router
 from app.core.config import settings
 from app.core.celery_app import celery_app
+from app.core.logging_config import setup_logging
 from app.db.session import engine
 from app.db.base import Base
 
-# Setup Logging
-logging.basicConfig(level=logging.INFO)
+# Setup structured logging (LOG_LEVEL / LOG_FORMAT in .env; defaults to the
+# same plain INFO-level output as before if left unset).
+setup_logging()
 logger = logging.getLogger(__name__)
 
 @asynccontextmanager

@@ -55,6 +55,36 @@ class Settings(BaseSettings):
     VTON_TRANSFORMER_GUIDANCE: float = 1.0
     VTON_LORA_SCALE: float = 0.8
 
+    # --- Image Generation Backend Registry ---
+    # Which backend the API falls back to when a caller doesn't specify one.
+    # This does NOT change the existing /tryon `mode` request field — that
+    # still works exactly as before. It matters for the generic
+    # `run_generation_task` and for `registry.default_backend()`.
+    DEFAULT_GENERATION_BACKEND: str = "inpainting"
+
+    # Which registered backends are actually usable. Empty list = all
+    # registered backends are enabled. Restrict this in production to avoid
+    # accidentally routing traffic to an unbenchmarked/incomplete backend
+    # (e.g. the "krea" template).
+    GENERATION_BACKENDS_ENABLED: list[str] = ["inpainting", "flux_transformer"]
+
+    # --- Structured Logging ---
+    LOG_LEVEL: str = "INFO"
+    LOG_FORMAT: str = "text"  # "text" (human-readable) | "json" (one JSON object per line)
+
+    # --- Language Model Backend Registry (AI Stylist) ---
+    # Local Gemma 4 E4B (released April 2026, Apache 2.0) via llama-server by
+    # default; Gemini API as the VRAM-constrained fallback (see docs/llm_backends.md).
+    DEFAULT_LLM_BACKEND: str = "gemma_local"
+    LLM_FALLBACK_BACKEND: str = "gemini"
+    LLM_BACKENDS_ENABLED: list[str] = ["gemma_local", "gemini"]
+
+    LOCAL_LLM_BASE_URL: str = "http://llama-server:8080"
+    LOCAL_LLM_MODEL_NAME: str = "gemma-4-e4b"
+    LOCAL_LLM_TIMEOUT_SECONDS: float = 60.0
+
+    GEMINI_CHAT_MODEL: str = "gemini-2.5-flash"
+
     class Config:
         env_file = ".env"
 

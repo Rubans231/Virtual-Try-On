@@ -1,18 +1,40 @@
 from celery import Celery
+from celery.signals import after_setup_logger, after_setup_task_logger
+
 from app.core.config import settings
+from app.core.logging_config import setup_logging
 
 celery_app = Celery(
     "worker",
     broker=settings.CELERY_BROKER_URL,
     backend=settings.CELERY_RESULT_BACKEND,
-    include=['app.worker.tasks', 'app.worker.vton_tasks', 'app.worker.transformer_tasks']
+    include=[
+        'app.worker.tasks',
+        'app.worker.vton_tasks',
+        'app.worker.transformer_tasks',
+        'app.worker.generation_tasks',
+    ]
 )
+
+
+# Apply the same structured logging format (text/json, per settings.LOG_FORMAT)
+# inside worker processes that main.py applies in the API process.
+@after_setup_logger.connect
+@after_setup_task_logger.connect
+def _configure_worker_logging(*args, **kwargs):
+    setup_logging(force=True)
+
 
 celery_app.conf.task_routes = {
     "app.worker.tasks.remove_background_task":                  {"queue": "gpu-inpainting"},
     "app.worker.tasks.extract_metadata_task":                   {"queue": "cpu-worker"},
     "app.worker.vton_tasks.virtual_tryon_task":                 {"queue": "gpu-inpainting"},
     "app.worker.transformer_tasks.transformer_tryon_task":      {"queue": "gpu-transformer"},
+    # Fallback default for the generic task if a caller dispatches it without
+    # an explicit `queue=` kwarg. Callers targeting a specific backend's
+    # dedicated GPU worker should still pass `queue=` explicitly — see
+    # docs/generation_backends.md.
+    "app.worker.generation_tasks.run_generation_task":          {"queue": "gpu-inpainting"},
 }
 
 celery_app.conf.update(
