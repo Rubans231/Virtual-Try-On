@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import GarmentSelector from "@/components/GarmentSelector";
 import GarmentUploader from "@/components/GarmentUploader";
 import MagicMirror from "@/components/MagicMirror";
@@ -12,7 +12,7 @@ export default function Home() {
   const [selectedGarmentId, setSelectedGarmentId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
 
-  const fetchGarments = async (query = "") => {
+  const fetchGarments = useCallback(async (query = "") => {
     try {
       const url = query
         ? `http://localhost:8000/api/v1/ingestion/garments?query=${encodeURIComponent(query)}`
@@ -24,7 +24,7 @@ export default function Home() {
     } catch (err) {
       console.error("Failed to fetch garments", err);
     }
-  };
+  }, []);
 
   useEffect(() => {
     // Debounce search
@@ -32,7 +32,7 @@ export default function Home() {
       fetchGarments(searchQuery);
     }, 500);
     return () => clearTimeout(timer);
-  }, [searchQuery]);
+  }, [searchQuery, fetchGarments]);
 
   return (
     <main className="min-h-screen bg-black text-white p-4 lg:p-8 font-sans">

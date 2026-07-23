@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Upload, Sparkles, Loader2, Zap, Paintbrush } from "lucide-react";
+import Image from "next/image";
 
 type TryOnMode = "inpainting" | "transformer";
 
@@ -65,7 +66,7 @@ export default function MagicMirror({ selectedGarmentId }: Props) {
                     clearInterval(interval);
                     setLoading(false);
                     setStatus("Complete!");
-                    setResultUrl(`http://localhost:8000/${data.result.result_path.replace("\\", "/")}`);
+                    setResultUrl(`http://localhost:8000/${data.result.result_path.replace(/\\/g, "/")}`);
                 } else if (data.status === "FAILURE") {
                     clearInterval(interval);
                     setLoading(false);
@@ -100,8 +101,10 @@ export default function MagicMirror({ selectedGarmentId }: Props) {
             {/* Preview Area */}
             <div className="flex-1 relative bg-black/50 flex items-center justify-center p-4">
                 {resultUrl ? (
-                    <img src={resultUrl} alt="Result" className="max-h-full max-w-full object-contain rounded-lg shadow-2xl" />
+                    <Image src={resultUrl} alt="Result" fill className="object-contain rounded-lg shadow-2xl" sizes="66vw" />
                 ) : previewUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- local
+                    // blob: URL from URL.createObjectURL(), before upload.
                     <img src={previewUrl} alt="Preview" className="max-h-full max-w-full object-contain opacity-50 blur-sm scale-95 transition-all" />
                 ) : (
                     <div className="text-center text-neutral-500">

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Upload, Loader2, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 
 export default function GarmentUploader({ onUploadComplete }: { onUploadComplete: () => void }) {
     const [uploading, setUploading] = useState(false);
@@ -72,6 +72,9 @@ export default function GarmentUploader({ onUploadComplete }: { onUploadComplete
             <div className="p-4 border border-neutral-700 rounded-xl bg-neutral-900/50 flex flex-col gap-4">
                 <div className="flex gap-4">
                     {previewUrl && (
+                        // eslint-disable-next-line @next/next/no-img-element -- local
+                        // blob: URL from URL.createObjectURL(), before upload; next/image
+                        // doesn't optimize blob URLs and isn't needed for this preview.
                         <img src={previewUrl} alt="Preview" className="w-24 h-32 object-cover rounded bg-neutral-800" />
                     )}
                     <div className="flex-1 space-y-3">
