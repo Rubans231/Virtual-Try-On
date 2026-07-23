@@ -1,0 +1,8 @@
+# Test-only dependencies. Install alongside the app's own requirements:
+#   pip install -r requirements.base.txt -r requirements-dev.txt
+# (requirements.base.txt is enough for the generation-layer tests — they
+# don't need torch/diffusers/rembg, since those imports are lazy inside
+# each backend's methods, not at module load time.)
+
+pytest==8.2.0
+pytest-mock==3.14.0
