@@ -28,6 +28,12 @@ class Settings(BaseSettings):
 
     # Keys based on environment
     GEMINI_API_KEY: Optional[str] = None
+    # Google deprecates/retires Gemini model names frequently (gemini-2.5-flash-lite
+    # was returning 404s for new users as of July 2026) — kept configurable
+    # rather than hardcoded in tasks.py so a model retirement is a one-line
+    # .env change, not a code change. Check https://ai.google.dev/gemini-api/docs/changelog
+    # if this one stops working too.
+    GEMINI_METADATA_MODEL: str = "gemini-3.1-flash-lite"
     HF_TOKEN: Optional[str] = None  # For downloading private HuggingFace weights
     
     # Resource Management
@@ -83,7 +89,7 @@ class Settings(BaseSettings):
     LOCAL_LLM_MODEL_NAME: str = "gemma-4-e4b"
     LOCAL_LLM_TIMEOUT_SECONDS: float = 60.0
 
-    GEMINI_CHAT_MODEL: str = "gemini-2.5-flash"
+    GEMINI_CHAT_MODEL: str = "gemini-3.1-flash-lite"
 
     class Config:
         env_file = ".env"

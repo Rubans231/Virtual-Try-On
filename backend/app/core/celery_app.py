@@ -26,8 +26,14 @@ def _configure_worker_logging(*args, **kwargs):
 
 
 celery_app.conf.task_routes = {
-    "app.worker.tasks.remove_background_task":                  {"queue": "gpu-inpainting"},
-    "app.worker.tasks.extract_metadata_task":                   {"queue": "cpu-worker"},
+    # Both of these are lightweight (rembg + Gemini API — no GPU, no torch)
+    # and every generation route depends on them, so they get their own
+    # always-on queue/worker instead of riding along with the GPU-gated
+    # inpainting worker. See worker-preprocessing in docker-compose.yml —
+    # it has no `profiles:` key, so it starts regardless of which
+    # generation profile (inpainting / transformer / both) you enable.
+    "app.worker.tasks.remove_background_task":                  {"queue": "preprocessing"},
+    "app.worker.tasks.extract_metadata_task":                   {"queue": "preprocessing"},
     "app.worker.vton_tasks.virtual_tryon_task":                 {"queue": "gpu-inpainting"},
     "app.worker.transformer_tasks.transformer_tryon_task":      {"queue": "gpu-transformer"},
     # Fallback default for the generic task if a caller dispatches it without
@@ -48,7 +54,9 @@ celery_app.conf.update(
         "gpu-inpainting": {"exchange": "gpu-inpainting", "routing_key": "gpu-inpainting"},
         # Transformer mode: Flux 2 via ComfyUI (worker has no GPU; ComfyUI container does)
         "gpu-transformer": {"exchange": "gpu-transformer", "routing_key": "gpu-transformer"},
-        "cpu-worker": {"exchange": "cpu-worker", "routing_key": "cpu-worker"},
+        # Background removal + metadata captioning — CPU-only, always-on,
+        # not gated behind either generation profile.
+        "preprocessing": {"exchange": "preprocessing", "routing_key": "preprocessing"},
     },
     # Config for Long-Running Tasks (VTON ~15 mins)
     broker_heartbeat=0,              # Disable heartbeat to prevent timeouts during blocking inference
