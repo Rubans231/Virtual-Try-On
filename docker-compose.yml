@@ -76,7 +76,7 @@ services:
       - db
       - redis
       - rabbitmq
-      - comfyui  # Clean & explicit match!
+      - comfyui
 
   # Long-running ComfyUI server & model manager
   comfyui:
@@ -91,6 +91,7 @@ services:
       - "8188:8188"
     volumes:
       - ./backend:/app
+      - comfy_site_packages:/usr/local/lib/python3.10/site-packages
     deploy:
       resources:
         reservations:
@@ -123,3 +124,4 @@ volumes:
   postgres_data:
   huggingface_cache:
   u2net_cache:
+  comfy_site_packages: # <--- ADDED HERE
