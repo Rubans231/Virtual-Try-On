@@ -1,0 +1,23 @@
+# Ignore model weights (loaded at runtime via volume mount)
+app/core/weights/
+**/weights/*
+
+# Ignore local Python virtual environments & caches
+.venv/
+venv/
+ENV/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Ignore generated media files / uploads
+media/
+media/raw/
+media/results/
+
+# Ignore Git history & IDE files
+.git/
+.gitignore
+.vscode/
+.idea/
