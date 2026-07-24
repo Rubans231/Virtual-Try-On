@@ -53,7 +53,7 @@ Summary of what's in there:
 
 Best for local testing with GPU support.
 
-**Prerequisites**: an NVIDIA GPU with [nvidia-container-toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) installed on the host — `worker-inpainting`, `worker-transformer`, and `comfyui` all request a GPU via Docker Compose's `deploy.resources.reservations.devices`, and will fail to start without one.
+**Prerequisites**: an NVIDIA GPU with [nvidia-container-toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) installed on the host if you're using either generation profile — `worker-inpainting`, `comfyui` request a GPU via Docker Compose's `deploy.resources.reservations.devices`. `docker compose` (Compose V2) **v2.20+** is required — the `model-downloader` init step uses the `service_completed_successfully` dependency condition, which older versions don't support.
 
 1. **Clone & Setup**:
 
@@ -70,22 +70,26 @@ Best for local testing with GPU support.
    ```
    Without it, uploads still work and garments still get background-removed, but automatic metadata tagging (category/color/pattern) is skipped — which also means the AI Stylist's search/matching quality drops, since it ranks garments using those tags.
 
-3. **Run Backend & Services** — you must pick at least one generation profile, or no worker will start and every upload will stay stuck as a raw, unprocessed image. `--profile` is a **global** flag and must come *before* `up`, not after:
+   If `Rupz25/vton-cloth-swap-lora` (used by the `transformer` profile) is ever made gated/private, add `HF_TOKEN=hf_your_token` to a `.env` file at the **repo root** (next to `docker-compose.yml` — this is a separate file from `backend/.env` above, since it's read by Docker Compose itself, not by the app). Not needed for a public repo.
+
+3. **Run Backend & Services** — pick a generation profile. Uploading, background removal, and metadata tagging now work regardless of which profile you choose (or neither) — they run on an always-on `worker-preprocessing` service, decoupled from both generation routes. `--profile` is a **global** flag and must come *before* `up`, not after:
 
    ```
    # Stable Diffusion route only:
    docker compose --profile inpainting up --build
 
-   # Flux-2 route only:
+   # Flux-2 route only — auto-downloads model weights on first run, see below:
    docker compose --profile transformer up --build
 
    # Both (needs enough VRAM for both to coexist, or run them on separate machines):
    docker compose --profile inpainting --profile transformer up --build
    ```
 
-   Note: this is `docker compose` (space — the current Compose V2 plugin), not the older standalone `docker-compose` (hyphen) binary. If `docker compose` (space) isn't recognized on your machine, install/update via [Docker Desktop or the compose-plugin package](https://docs.docker.com/compose/install/) — the legacy hyphenated binary is deprecated and profile support there is inconsistent depending on version, which is likely what threw "unknown flag: --profile" if you were on it, or on the flag-ordering issue if you were already on V2.
+   Note: this is `docker compose` (space — the current Compose V2 plugin), not the older standalone `docker-compose` (hyphen) binary. If `docker compose` (space) isn't recognized on your machine, install/update via [Docker Desktop or the compose-plugin package](https://docs.docker.com/compose/install/).
 
-   `--profile inpainting` builds `worker-inpainting` from `Dockerfile.inpainting`, which clones and builds Detectron2 from source — this first build can take a long time. `--profile transformer` pulls the `comfyui` image and expects Flux-2 weights to already be present under `backend/app/core/weights/` (see [Backend Architecture](https://github.com/Rubans231/Virtual-Try-On/blob/main/docs/backend_architecture.md)).
+   `--profile inpainting` builds `worker-inpainting` from `Dockerfile.inpainting`, which clones and builds Detectron2 from source — this first build can take a long time. `--profile transformer` runs a `model-downloader` init step first (`app/core/scripts/download_models.py`), which pulls the Flux-2 UNET/CLIP/VAE/LoRA files from `Rupz25/vton-cloth-swap-lora` on Hugging Face into `backend/app/core/weights/` — `comfyui` won't start until that finishes. It's a few GB on first run only; already-downloaded files are skipped on subsequent runs (`docker compose --profile transformer up --build` again later won't redownload anything). Run it manually anytime with `docker compose run --rm model-downloader`.
+
+   **Model/package caching**: `huggingface_hub`'s cache (used by the SD1.5 pipeline and the search embedding model) and rembg's background-removal weights are now stored in named Docker volumes (`huggingface_cache`, `u2net_cache`) instead of each container's ephemeral writable layer — they survive `docker compose down` and container recreation, so restarting the stack shouldn't redownload multi-GB files anymore. If you want to reclaim that disk space entirely, `docker compose down -v` removes the volumes too (next run starts fresh).
 
 4. **Run Frontend**:
    Open a new terminal:
@@ -101,7 +105,9 @@ Best for local testing with GPU support.
    - API Docs: `http://localhost:8000/docs`
    - Toggle the generation route (Stable Diffusion / Flux-2) from the try-on studio in the frontend, or via the relevant backend config — see [Backend Architecture](https://github.com/Rubans231/Virtual-Try-On/blob/main/docs/backend_architecture.md) for the flag/setting name.
 
-**Troubleshooting — uploads stay as raw, unprocessed images**: this almost always means no worker is consuming the processing queues. Check with `docker compose ps` — if you only see `api`, `db`, `redis`, `rabbitmq`, you started without a `--profile` flag, or placed it after `up` instead of before (see step 3). If the worker container is listed but keeps restarting, check `docker compose logs -f worker-inpainting` — the usual causes are no GPU/nvidia-container-toolkit on the host, or (on first run) the `rembg` background-removal model downloading its weights from GitHub on first use, which needs outbound network access and can be slow. You can also confirm a specific upload's status directly: `GET /api/v1/ingestion/status/{task_id}` (the `task_id` is returned by the upload response) will show `"status": "failed"` with an error message if the task ran but errored, versus `"status": "PENDING"` forever if nothing is consuming the queue at all.
+**Troubleshooting — uploads stay as raw, unprocessed images**: `worker-preprocessing` should be running regardless of which profile(s) you started — check with `docker compose ps`. If it's not listed at all, you're on an old checkout before background removal was decoupled from the `inpainting` profile; pull latest. If it's listed but keeps restarting, check `docker compose logs -f worker-preprocessing` — the usual cause is rembg's model downloading its weights from GitHub on first use, which needs outbound network access. You can also confirm a specific upload's status directly: `GET /api/v1/ingestion/status/{task_id}` (the `task_id` is returned by the upload response) will show `"status": "failed"` with an error message if the task ran but errored, versus `"status": "PENDING"` forever if nothing is consuming the queue at all.
+
+**Troubleshooting — `comfyui` fails with a missing-node error** (e.g. `CLIPLoaderGGUF` / `UnetLoaderGGUF` not found): the `comfyui` image needs the [ComfyUI-GGUF](https://github.com/city96/ComfyUI-GGUF) custom node installed for GGUF-quantized model loading — make sure it's present under `backend/custom_nodes/` (bind-mounted into the container).
 
 ## Quick Start (Kubernetes)
 

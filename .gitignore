@@ -63,3 +63,6 @@ comfyui_logs.txt
 # OS
 .DS_Store
 Thumbs.db
+
+#Agent-note
+AGENTS.md
