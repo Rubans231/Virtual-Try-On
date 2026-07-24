@@ -1,5 +1,6 @@
 from fastapi import APIRouter
-from app.api.v1.endpoints import ingestion, tryon, search
+
+from app.api.v1.endpoints import ingestion, search, tryon
 
 api_router = APIRouter()
 

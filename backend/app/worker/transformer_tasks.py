@@ -14,4 +14,6 @@ def transformer_tryon_task(person_image_path: str, garment_id: str, output_path:
     with backend="flux_transformer"; the actual ComfyUI HTTP client still
     lives in `app.core.comfyui_pipeline`, untouched.
     """
-    return run_generation_task("flux_transformer", person_image_path, garment_id, output_path)
+    return run_generation_task(
+        "flux_transformer", person_image_path, garment_id, output_path
+    )

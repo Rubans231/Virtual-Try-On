@@ -16,15 +16,20 @@ Design notes:
   logging + error handling "for free" — a new backend can't forget to add
   it, because there's nowhere to forget it.
 """
+
 from __future__ import annotations
 
 import logging
 import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from typing import Any, Dict, Tuple
+from typing import Any
 
-from app.core.generation.exceptions import GenerationError, InferenceError, InvalidInputError
+from app.core.generation.exceptions import (
+    GenerationError,
+    InferenceError,
+    InvalidInputError,
+)
 
 logger = logging.getLogger("vton.generation")
 
@@ -36,7 +41,7 @@ class GenerationResult:
     output_path: str
     backend: str
     duration_seconds: float
-    metadata: Dict[str, Any] = field(default_factory=dict)
+    metadata: dict[str, Any] = field(default_factory=dict)
 
 
 class ImageGenerationBackend(ABC):
@@ -45,7 +50,9 @@ class ImageGenerationBackend(ABC):
     #: Short, unique, config-friendly identifier, e.g. "inpainting", "flux_transformer".
     name: str = "base"
 
-    def run(self, person_image_path: str, garment_image_path: str, **kwargs: Any) -> GenerationResult:
+    def run(
+        self, person_image_path: str, garment_image_path: str, **kwargs: Any
+    ) -> GenerationResult:
         """
         Validate inputs, run `_generate`, time it, log structured events, and
         return a `GenerationResult`. Raises a `GenerationError` subclass on
@@ -62,19 +69,29 @@ class ImageGenerationBackend(ABC):
         start = time.perf_counter()
 
         try:
-            output_path, metadata = self._generate(person_image_path, garment_image_path, **kwargs)
+            output_path, metadata = self._generate(
+                person_image_path, garment_image_path, **kwargs
+            )
         except GenerationError as exc:
             duration = time.perf_counter() - start
             logger.error(
                 "generation.failed",
-                extra={**log_extra, "duration_seconds": round(duration, 3), "error": str(exc)},
+                extra={
+                    **log_extra,
+                    "duration_seconds": round(duration, 3),
+                    "error": str(exc),
+                },
             )
             raise
         except Exception as exc:  # normalize anything unexpected
             duration = time.perf_counter() - start
             logger.error(
                 "generation.failed",
-                extra={**log_extra, "duration_seconds": round(duration, 3), "error": str(exc)},
+                extra={
+                    **log_extra,
+                    "duration_seconds": round(duration, 3),
+                    "error": str(exc),
+                },
             )
             raise InferenceError(
                 f"{self.name} backend failed: {exc}", backend=self.name, cause=exc
@@ -83,7 +100,11 @@ class ImageGenerationBackend(ABC):
         duration = time.perf_counter() - start
         logger.info(
             "generation.completed",
-            extra={**log_extra, "duration_seconds": round(duration, 3), "output_path": output_path},
+            extra={
+                **log_extra,
+                "duration_seconds": round(duration, 3),
+                "output_path": output_path,
+            },
         )
 
         return GenerationResult(
@@ -103,7 +124,7 @@ class ImageGenerationBackend(ABC):
     @abstractmethod
     def _generate(
         self, person_image_path: str, garment_image_path: str, **kwargs: Any
-    ) -> Tuple[str, Dict[str, Any]]:
+    ) -> tuple[str, dict[str, Any]]:
         """
         Run inference. Must return `(output_path, metadata_dict)`.
 

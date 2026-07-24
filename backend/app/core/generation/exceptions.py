@@ -7,9 +7,8 @@ letting raw torch/HTTP/IO exceptions escape to callers. This gives Celery
 tasks and API routes one stable set of exception types to handle, regardless
 of which backend is active.
 """
-from __future__ import annotations
 
-from typing import Optional
+from __future__ import annotations
 
 
 class GenerationError(Exception):
@@ -19,8 +18,8 @@ class GenerationError(Exception):
         self,
         message: str,
         *,
-        backend: Optional[str] = None,
-        cause: Optional[BaseException] = None,
+        backend: str | None = None,
+        cause: BaseException | None = None,
     ) -> None:
         super().__init__(message)
         self.backend = backend

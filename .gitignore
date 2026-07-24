@@ -66,3 +66,9 @@ Thumbs.db
 
 #Agent-note
 AGENTS.md
+
+#Comfyui
+
+ComfyUI/
+override.txt
+requirements.compiled

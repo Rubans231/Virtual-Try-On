@@ -21,12 +21,13 @@ normalization — is already handled by `ImageGenerationBackend.run()`; this
 class only needs `_generate()` to actually call the API and return a path
 to the saved result image.
 """
+
 from __future__ import annotations
 
-from typing import Any, Dict, Tuple
+from typing import Any
 
 from app.core.generation.base import ImageGenerationBackend
-from app.core.generation.exceptions import InferenceError, ModelLoadError
+from app.core.generation.exceptions import ModelLoadError
 
 
 class KreaBackend(ImageGenerationBackend):
@@ -34,7 +35,7 @@ class KreaBackend(ImageGenerationBackend):
 
     def _generate(
         self, person_image_path: str, garment_image_path: str, **kwargs: Any
-    ) -> Tuple[str, Dict[str, Any]]:
+    ) -> tuple[str, dict[str, Any]]:
         raise ModelLoadError(
             "KreaBackend is a template and has not been implemented — "
             "see the module docstring in krea_backend.py.",

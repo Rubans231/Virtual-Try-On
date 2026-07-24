@@ -8,23 +8,27 @@ Controlled by two settings (see config.py):
     LOG_FORMAT - "text" (default, human-readable) | "json" (one JSON object
                  per line — pipe this into any log aggregator)
 """
+
 from __future__ import annotations
 
 import json
 import logging
 import sys
-from typing import Any, Dict
+from typing import Any
 
 from app.core.config import settings
 
 # Standard attributes every LogRecord has — anything beyond these came from
 # `extra={...}` and should be surfaced in the structured payload.
-_RESERVED = set(logging.LogRecord("", 0, "", 0, "", (), None).__dict__.keys()) | {"message", "asctime"}
+_RESERVED = set(logging.LogRecord("", 0, "", 0, "", (), None).__dict__.keys()) | {
+    "message",
+    "asctime",
+}
 
 
 class JSONFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
-        payload: Dict[str, Any] = {
+        payload: dict[str, Any] = {
             "timestamp": self.formatTime(record, "%Y-%m-%dT%H:%M:%S%z"),
             "level": record.levelname,
             "logger": record.name,

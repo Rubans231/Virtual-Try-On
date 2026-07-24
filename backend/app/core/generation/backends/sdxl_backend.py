@@ -20,11 +20,12 @@ via the generic task, e.g.:
 See docs/generation_backends.md for the full walkthrough of how this file
 was added.
 """
+
 from __future__ import annotations
 
 import gc
 import io
-from typing import Any, Dict, Tuple
+from typing import Any
 
 from app.core.generation.base import ImageGenerationBackend
 from app.core.generation.exceptions import InferenceError, ModelLoadError
@@ -98,7 +99,7 @@ class SDXLBackend(ImageGenerationBackend):
 
     def _generate(
         self, person_image_path: str, garment_image_path: str, **kwargs: Any
-    ) -> Tuple[str, Dict[str, Any]]:
+    ) -> tuple[str, dict[str, Any]]:
         try:
             from PIL import Image
             from rembg import remove
@@ -110,8 +111,12 @@ class SDXLBackend(ImageGenerationBackend):
             ) from exc
 
         try:
-            person_img = Image.open(person_image_path).convert("RGB").resize((1024, 1024))
-            garment_img = Image.open(garment_image_path).convert("RGB").resize((1024, 1024))
+            person_img = (
+                Image.open(person_image_path).convert("RGB").resize((1024, 1024))
+            )
+            garment_img = (
+                Image.open(garment_image_path).convert("RGB").resize((1024, 1024))
+            )
 
             buf = io.BytesIO()
             person_img.save(buf, format="PNG")

@@ -2,7 +2,8 @@
 
 # Transformer mode — ComfyUI HTTP client + Flux 2 weight management
 # (No torch/CUDA needed here — inference runs in the comfyui container)
-huggingface_hub
+comfy-cli==1.2.7
+huggingface_hub[cli]==0.25.2
 gguf>=0.10.0
 peft
 bitsandbytes>=0.43.0

@@ -1,36 +1,44 @@
+import logging
 from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-import logging
+
 from app.api.v1.api import api_router
-from app.core.config import settings
 from app.core.celery_app import celery_app
+from app.core.config import settings
 from app.core.logging_config import setup_logging
-from app.db.session import engine
 from app.db.base import Base
+from app.db.session import engine
 
 # Setup structured logging (LOG_LEVEL / LOG_FORMAT in .env; defaults to the
 # same plain INFO-level output as before if left unset).
 setup_logging()
 logger = logging.getLogger(__name__)
 
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Startup: Create Tables & Extensions
     try:
         logger.info("Creating database tables...")
-        
+
         # Enable pgvector extension
         from sqlalchemy import text
+
         with engine.connect() as connection:
-             connection.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
-             connection.commit()
-             # Migration: Add embedding column if not exists (for existing tables)
-             try:
-                 connection.execute(text("ALTER TABLE garments ADD COLUMN IF NOT EXISTS embedding vector(384)"))
-                 connection.commit()
-             except Exception as e:
-                 logger.warning(f"Migration warning (embedding column): {e}")
+            connection.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
+            connection.commit()
+            # Migration: Add embedding column if not exists (for existing tables)
+            try:
+                connection.execute(
+                    text(
+                        "ALTER TABLE garments ADD COLUMN IF NOT EXISTS embedding vector(384)"
+                    )
+                )
+                connection.commit()
+            except Exception as e:
+                logger.warning(f"Migration warning (embedding column): {e}")
 
         Base.metadata.create_all(bind=engine)
         logger.info("Database tables created.")
@@ -39,7 +47,9 @@ async def lifespan(app: FastAPI):
 
     # Startup: Check Celery Connection
     try:
-        logger.info(f"Checking Celery Broker connection at {settings.CELERY_BROKER_URL}...")
+        logger.info(
+            f"Checking Celery Broker connection at {settings.CELERY_BROKER_URL}..."
+        )
         # Use a short timeout for the check
         with celery_app.connection_or_acquire() as conn:
             conn.ensure_connection(max_retries=3, interval_start=1, interval_step=1)
@@ -47,17 +57,19 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.error(f"Failed to connect to Celery Broker: {e}")
         logger.warning("Application will continue, but background tasks may fail.")
-    
+
     yield
     # Shutdown logic (if any)
+
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
     openapi_url=f"{settings.API_V1_STR}/openapi.json",
-    lifespan=lifespan
+    lifespan=lifespan,
 )
 
 from fastapi.staticfiles import StaticFiles
+
 app.mount("/media", StaticFiles(directory="media"), name="media")
 
 
@@ -71,6 +83,7 @@ app.add_middleware(
 )
 
 app.include_router(api_router, prefix=settings.API_V1_STR)
+
 
 @app.get("/health")
 def health_check():

@@ -1,8 +1,8 @@
 import json
-import urllib.request
-import urllib.parse
-import time
 import os
+import time
+import urllib.parse
+import urllib.request
 
 
 class ComfyUIClient:
@@ -60,7 +60,9 @@ class ComfyUIClient:
                         print(f"Output image: {final_filename}")
 
                         # The result lives in the shared media/results volume
-                        base_media_dir = os.path.dirname(os.path.dirname(person_image_path))
+                        base_media_dir = os.path.dirname(
+                            os.path.dirname(person_image_path)
+                        )
                         result_path = os.path.join(
                             base_media_dir,
                             "results",

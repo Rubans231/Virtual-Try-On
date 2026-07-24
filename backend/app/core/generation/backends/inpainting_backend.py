@@ -8,9 +8,10 @@ untouched. All this class does is satisfy `ImageGenerationBackend` so the
 rest of the app can call it through the interface instead of importing the
 concrete singleton directly.
 """
+
 from __future__ import annotations
 
-from typing import Any, Dict, Tuple
+from typing import Any
 
 from app.core.generation.base import ImageGenerationBackend
 from app.core.generation.exceptions import InferenceError, ModelLoadError
@@ -21,7 +22,7 @@ class InpaintingBackend(ImageGenerationBackend):
 
     def _generate(
         self, person_image_path: str, garment_image_path: str, **kwargs: Any
-    ) -> Tuple[str, Dict[str, Any]]:
+    ) -> tuple[str, dict[str, Any]]:
         # Lazy import — keeps torch/diffusers/detectron2 out of any process
         # that never runs this backend (mirrors the existing pattern that
         # was previously inline in app.worker.vton_tasks).
@@ -29,7 +30,9 @@ class InpaintingBackend(ImageGenerationBackend):
             from app.core.vton_pipeline import vton_pipeline
         except Exception as exc:
             raise ModelLoadError(
-                f"Could not import the inpainting pipeline: {exc}", backend=self.name, cause=exc
+                f"Could not import the inpainting pipeline: {exc}",
+                backend=self.name,
+                cause=exc,
             ) from exc
 
         try:

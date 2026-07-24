@@ -18,9 +18,10 @@ backend can serve both the stylist's text reasoning and, if you choose to
 migrate it later, `extract_metadata_task`'s garment captioning — see the
 `supports_vision` flag.
 """
+
 from __future__ import annotations
 
-from typing import Any, Dict, List, Tuple
+from typing import Any
 
 from app.core.llm.base import LanguageModelBackend, Message
 from app.core.llm.exceptions import LLMConnectionError, LLMResponseError
@@ -41,11 +42,16 @@ class GemmaLocalBackend(LanguageModelBackend):
         self._timeout = settings.LOCAL_LLM_TIMEOUT_SECONDS
 
     def _complete(
-        self, messages: List[Message], *, temperature: float, max_tokens: int, **kwargs: Any
-    ) -> Tuple[str, Dict[str, Any]]:
+        self,
+        messages: list[Message],
+        *,
+        temperature: float,
+        max_tokens: int,
+        **kwargs: Any,
+    ) -> tuple[str, dict[str, Any]]:
         import httpx
 
-        payload: Dict[str, Any] = {
+        payload: dict[str, Any] = {
             "model": self._model_name,
             "messages": messages,
             "temperature": temperature,
@@ -77,7 +83,9 @@ class GemmaLocalBackend(LanguageModelBackend):
             text = data["choices"][0]["message"]["content"]
         except (KeyError, IndexError) as exc:
             raise LLMResponseError(
-                f"Unexpected llama-server response shape: {data}", backend=self.name, cause=exc
+                f"Unexpected llama-server response shape: {data}",
+                backend=self.name,
+                cause=exc,
             ) from exc
 
         usage = data.get("usage", {})
