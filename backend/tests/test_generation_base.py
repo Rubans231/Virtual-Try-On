@@ -9,6 +9,7 @@ implementations on purpose — the point of this file is to test the shared
 `run()` behavior in isolation, not any one backend's inference logic. No
 GPU, model weights, or network required.
 """
+
 from __future__ import annotations
 
 import time
@@ -16,7 +17,11 @@ import time
 import pytest
 
 from app.core.generation.base import GenerationResult, ImageGenerationBackend
-from app.core.generation.exceptions import InferenceError, InvalidInputError, ModelLoadError
+from app.core.generation.exceptions import (
+    InferenceError,
+    InvalidInputError,
+    ModelLoadError,
+)
 
 
 class _FakeSuccessBackend(ImageGenerationBackend):
@@ -66,7 +71,9 @@ def test_run_wraps_unexpected_exceptions_in_inference_error():
 
     assert "boom" in str(exc_info.value)
     assert exc_info.value.backend == "fake_raw_failure"
-    assert exc_info.value.cause is not None  # original ValueError preserved via __cause__/`.cause`
+    assert (
+        exc_info.value.cause is not None
+    )  # original ValueError preserved via __cause__/`.cause`
 
 
 def test_run_lets_typed_generation_errors_propagate_unchanged():

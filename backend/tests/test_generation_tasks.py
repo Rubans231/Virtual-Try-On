@@ -13,6 +13,7 @@ need a running Postgres, Redis, or RabbitMQ — it only exercises the task's
 own control flow (fetch garment -> run backend -> move output -> shape the
 returned dict).
 """
+
 from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
@@ -49,8 +50,13 @@ def test_completes_and_moves_output_to_requested_path(tmp_path, fake_garment):
         output_path=str(src), backend="inpainting", duration_seconds=1.23, metadata={}
     )
 
-    with patch("app.worker.generation_tasks.SessionLocal", return_value=_session_returning(fake_garment)), \
-         patch("app.worker.generation_tasks.get_backend") as mock_get_backend:
+    with (
+        patch(
+            "app.worker.generation_tasks.SessionLocal",
+            return_value=_session_returning(fake_garment),
+        ),
+        patch("app.worker.generation_tasks.get_backend") as mock_get_backend,
+    ):
         mock_get_backend.return_value.run.return_value = fake_result
 
         result = generation_tasks.run_generation_task(
@@ -70,7 +76,10 @@ def test_completes_and_moves_output_to_requested_path(tmp_path, fake_garment):
 def test_returns_failed_dict_when_garment_missing():
     from app.worker import generation_tasks
 
-    with patch("app.worker.generation_tasks.SessionLocal", return_value=_session_returning(None)):
+    with patch(
+        "app.worker.generation_tasks.SessionLocal",
+        return_value=_session_returning(None),
+    ):
         result = generation_tasks.run_generation_task(
             "inpainting", "media/raw/person.jpg", VALID_GARMENT_ID, "out.png"
         )
@@ -83,7 +92,10 @@ def test_returns_failed_dict_when_garment_not_processed_yet(fake_garment):
     from app.worker import generation_tasks
 
     fake_garment.processed_image_path = None
-    with patch("app.worker.generation_tasks.SessionLocal", return_value=_session_returning(fake_garment)):
+    with patch(
+        "app.worker.generation_tasks.SessionLocal",
+        return_value=_session_returning(fake_garment),
+    ):
         result = generation_tasks.run_generation_task(
             "inpainting", "media/raw/person.jpg", VALID_GARMENT_ID, "out.png"
         )
@@ -94,8 +106,13 @@ def test_returns_failed_dict_when_garment_not_processed_yet(fake_garment):
 def test_catches_generation_error_from_backend(fake_garment):
     from app.worker import generation_tasks
 
-    with patch("app.worker.generation_tasks.SessionLocal", return_value=_session_returning(fake_garment)), \
-         patch("app.worker.generation_tasks.get_backend") as mock_get_backend:
+    with (
+        patch(
+            "app.worker.generation_tasks.SessionLocal",
+            return_value=_session_returning(fake_garment),
+        ),
+        patch("app.worker.generation_tasks.get_backend") as mock_get_backend,
+    ):
         mock_get_backend.return_value.run.side_effect = InferenceError(
             "model exploded", backend="inpainting"
         )
@@ -116,8 +133,16 @@ def test_never_lets_an_unexpected_exception_crash_the_worker(fake_garment):
     Celery worker process."""
     from app.worker import generation_tasks
 
-    with patch("app.worker.generation_tasks.SessionLocal", return_value=_session_returning(fake_garment)), \
-         patch("app.worker.generation_tasks.get_backend", side_effect=RuntimeError("totally unexpected")):
+    with (
+        patch(
+            "app.worker.generation_tasks.SessionLocal",
+            return_value=_session_returning(fake_garment),
+        ),
+        patch(
+            "app.worker.generation_tasks.get_backend",
+            side_effect=RuntimeError("totally unexpected"),
+        ),
+    ):
         result = generation_tasks.run_generation_task(
             "inpainting", "media/raw/person.jpg", VALID_GARMENT_ID, "out.png"
         )

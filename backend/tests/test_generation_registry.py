@@ -7,11 +7,19 @@ real Postgres/Redis/RabbitMQ connection or a `.env` file — just the
 lightweight backend classes themselves, whose heavy dependencies (torch,
 diffusers, rembg) are only imported inside methods, never at module load.
 """
+
 from __future__ import annotations
 
 import pytest
 
-from app.core.generation.exceptions import BackendNotRegisteredError
+from app.core.generation.base import ImageGenerationBackend
+
+
+class _PluginBackend(ImageGenerationBackend):
+    name = "plugin"
+
+    def _generate(self, person_image_path, garment_image_path, **kwargs):
+        return "/tmp/out.png", {}
 
 
 def test_get_backend_returns_cached_singleton(fake_settings):
@@ -27,16 +35,18 @@ def test_get_backend_returns_cached_singleton(fake_settings):
 def test_get_backend_raises_for_unknown_name(fake_settings):
     from app.core.generation import registry
 
-    with pytest.raises(BackendNotRegisteredError):
+    with pytest.raises(registry.BackendNotRegisteredError):
         registry.get_backend("does_not_exist")
 
 
 def test_get_backend_respects_enabled_list(fake_settings):
     from app.core.generation import registry
 
-    fake_settings.GENERATION_BACKENDS_ENABLED = ["flux_transformer"]  # inpainting excluded
+    fake_settings.GENERATION_BACKENDS_ENABLED = [
+        "flux_transformer"
+    ]  # inpainting excluded
 
-    with pytest.raises(BackendNotRegisteredError):
+    with pytest.raises(registry.BackendNotRegisteredError):
         registry.get_backend("inpainting")
 
     backend = registry.get_backend("flux_transformer")
@@ -48,22 +58,13 @@ def test_empty_enabled_list_means_everything_enabled(fake_settings):
 
     fake_settings.GENERATION_BACKENDS_ENABLED = []
 
-    # Should not raise for any registered backend, including the SDXL
-    # example and the Krea template (import succeeds even though calling
-    # KreaBackend.run() would raise ModelLoadError — that's a separate concern).
+    # Should not raise for any registered backend
     for name in ("inpainting", "flux_transformer", "sdxl", "krea"):
         assert registry.get_backend(name).name == name
 
 
 def test_register_backend_supports_runtime_plugins(fake_settings):
     from app.core.generation import registry
-    from app.core.generation.base import ImageGenerationBackend
-
-    class _PluginBackend(ImageGenerationBackend):
-        name = "plugin"
-
-        def _generate(self, person_image_path, garment_image_path, **kwargs):
-            return "/tmp/out.png", {}
 
     registry.register_backend("plugin", f"{__name__}:_PluginBackend")
     fake_settings.GENERATION_BACKENDS_ENABLED = []

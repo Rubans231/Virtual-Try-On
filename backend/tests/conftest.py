@@ -8,12 +8,12 @@ hermetic and fast: no real Postgres/Redis/RabbitMQ connection, no reading a
 after the test so later tests (or the app importing for real) get the real
 thing back.
 """
+
 from __future__ import annotations
 
 import sys
 import types
 from dataclasses import dataclass, field
-from typing import List
 
 import pytest
 
@@ -21,7 +21,7 @@ import pytest
 @dataclass
 class _FakeSettings:
     DEFAULT_GENERATION_BACKEND: str = "inpainting"
-    GENERATION_BACKENDS_ENABLED: List[str] = field(
+    GENERATION_BACKENDS_ENABLED: list[str] = field(
         default_factory=lambda: ["inpainting", "flux_transformer"]
     )
     LOG_LEVEL: str = "INFO"
