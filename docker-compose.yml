@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   api:
     build: ./backend
@@ -14,20 +12,14 @@ services:
       - POSTGRES_SERVER=db
       - REDIS_HOST=redis
       - RABBITMQ_HOST=rabbitmq
+      - COMFYUI_URL=http://comfyui:8188
     depends_on:
       - db
       - redis
       - rabbitmq
 
-  # -----------------------------------------------------------------------
-  # Preprocessing worker: background removal (rembg) + Gemini metadata
-  # captioning. CPU-only, no GPU reservation, and deliberately NOT behind
-  # a `profiles:` key — every generation route depends on this step, so it
-  # always starts, regardless of whether you enable `inpainting`,
-  # `transformer`, both, or neither (uploading/searching still works).
-  # Shares the `api` image — no separate build/download.
-  # -----------------------------------------------------------------------
   worker-preprocessing:
+    build: ./backend
     image: vton-backend:latest
     command: celery -A app.core.celery_app worker --loglevel=info -P solo -Q preprocessing
     volumes:
@@ -42,13 +34,6 @@ services:
       - redis
       - rabbitmq
 
-  # -----------------------------------------------------------------------
-  # Inpainting worker: SD 1.5 + DensePose + IP-Adapter generation ONLY
-  # (background removal moved to worker-preprocessing above — this used to
-  # share a queue with it, which is why `--profile transformer` alone
-  # didn't work: nothing else consumed background-removal jobs).
-  # Requires a GPU. Consumes the 'gpu-inpainting' queue.
-  # -----------------------------------------------------------------------
   worker-inpainting:
     profiles: [inpainting]
     build:
@@ -75,13 +60,9 @@ services:
               count: 1
               capabilities: [ gpu ]
 
-  # -----------------------------------------------------------------------
-  # Transformer worker: Flux 2 via ComfyUI (no direct GPU — offloaded to comfyui)
-  # Consumes the 'gpu-transformer' queue and dispatches jobs over HTTP.
-  # Shares the `api` image — no separate build.
-  # -----------------------------------------------------------------------
   worker-transformer:
     profiles: [transformer]
+    build: ./backend
     image: vton-backend:latest
     command: celery -A app.core.celery_app worker --loglevel=info -P solo -Q gpu-transformer
     volumes:
@@ -90,52 +71,26 @@ services:
       - POSTGRES_SERVER=db
       - REDIS_HOST=redis
       - RABBITMQ_HOST=rabbitmq
+      - COMFYUI_URL=http://comfyui:8188
     depends_on:
       - db
       - redis
       - rabbitmq
-      - comfyui
+      - comfyui  # Clean & explicit match!
 
-  # -----------------------------------------------------------------------
-  # One-off: pulls the Flux-2 UNET/CLIP/VAE/LoRA files from Hugging Face
-  # (see app/core/scripts/download_models.py) into app/core/weights/
-  # BEFORE comfyui starts. Runs once per `up`; skips files already on disk,
-  # so restarting the stack doesn't redownload anything. Exits after
-  # finishing — `comfyui` waits for it via `service_completed_successfully`.
-  # -----------------------------------------------------------------------
-  model-downloader:
-    profiles: [transformer]
-    image: vton-backend:latest
-    command: python -m app.core.scripts.download_models
-    volumes:
-      - ./backend:/app
-    environment:
-      - HF_TOKEN=${HF_TOKEN:-}
-
-  # -----------------------------------------------------------------------
-  # ComfyUI inference server: Flux 2 Klein 4B (GGUF) + ComfyUI-GGUF custom node
-  # GPU assigned here. Exposes port 8188 on the internal network.
-  # Waits for model-downloader so the weights it needs are already in place.
-  # -----------------------------------------------------------------------
+  # Long-running ComfyUI server & model manager
   comfyui:
     profiles: [transformer]
-    image: yanwk/comfyui-boot:cu128-slim
+    build: ./backend
+    image: vton-backend:latest
+    command: python -m app.core.scripts.launch_comfy
+    environment:
+      - PYTHONUNBUFFERED=1
+      - COMFY_CLI_DISABLE_ANALYTICS=true  # <--- Bypasses telemetry prompts
     ports:
       - "8188:8188"
-    environment:
-      - CLI_ARGS=--listen 0.0.0.0 --port 8188
     volumes:
-      - ./backend/custom_nodes:/root/ComfyUI/custom_nodes
-      - ./backend/app/core/weights:/root/ComfyUI/models/unet
-      - ./backend/app/core/weights:/root/ComfyUI/models/clip
-      - ./backend/app/core/weights:/root/ComfyUI/models/vae
-      - ./backend/app/core/weights:/root/ComfyUI/models/loras
-      # Shared media volume: FastAPI writes person images here; ComfyUI reads from input/
-      - ./backend/media:/root/ComfyUI/input
-      - ./backend/media/results:/root/ComfyUI/output
-    depends_on:
-      model-downloader:
-        condition: service_completed_successfully
+      - ./backend:/app
     deploy:
       resources:
         reservations:
@@ -152,29 +107,19 @@ services:
       - POSTGRES_USER=postgres
       - POSTGRES_PASSWORD=password
       - POSTGRES_DB=vton
-    # No host port needed — only accessed internally via service name 'db'
 
   redis:
     image: redis:7-alpine
-    # No host port needed — only accessed internally via service name 'redis'
 
   rabbitmq:
     image: rabbitmq:3-management
     ports:
-      # 5672 (AMQP) not exposed — blocked by Windows Hyper-V port reservation
-      # Containers connect via internal Docker network
-      - "15672:15672"  # Management UI only
+      - "15672:15672"
     environment:
       - RABBITMQ_DEFAULT_USER=guest
       - RABBITMQ_DEFAULT_PASS=guest
 
 volumes:
   postgres_data:
-  # Persistent model/package caches — without these, every container
-  # recreation redownloaded rembg's ~176MB u2net weights and diffusers'
-  # multi-GB SD1.5/ControlNet/IP-Adapter checkpoints from scratch, which is
-  # the "container becomes huge, keeps redownloading" issue. Named volumes
-  # survive `docker compose down` / container recreation; they're only
-  # cleared by an explicit `docker compose down -v` or `docker volume rm`.
   huggingface_cache:
   u2net_cache:
