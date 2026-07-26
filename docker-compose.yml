@@ -58,7 +58,7 @@ services:
           devices:
             - driver: nvidia
               count: 1
-              capabilities: [ gpu ]
+              capabilities: [gpu]
 
   worker-transformer:
     profiles: [transformer]
@@ -78,7 +78,11 @@ services:
       - rabbitmq
       - comfyui
 
-  # Long-running ComfyUI server & model manager
+  # Long-running ComfyUI server & model manager.
+  # No separate init containers anymore (model-downloader / comfyui-node-setup
+  # from an earlier iteration are gone) — launch_comfy.py handles ComfyUI
+  # install, the ComfyUI-GGUF custom node, and model weight downloads itself,
+  # guarded to only run once (see the script for the exact checks).
   comfyui:
     profiles: [transformer]
     build: ./backend
@@ -86,7 +90,7 @@ services:
     command: python -m app.core.scripts.launch_comfy
     environment:
       - PYTHONUNBUFFERED=1
-      - COMFY_CLI_DISABLE_ANALYTICS=true  # <--- Bypasses telemetry prompts
+      - COMFY_CLI_DISABLE_ANALYTICS=true # <--- Bypasses telemetry prompts
     ports:
       - "8188:8188"
     volumes:
@@ -98,7 +102,39 @@ services:
           devices:
             - driver: nvidia
               count: 1
-              capabilities: [ gpu ]
+              capabilities: [gpu]
+
+  # -----------------------------------------------------------------------
+  # AI Stylist's local LLM backend: Gemma 4 E4B via llama-server (llama.cpp).
+  # Profile-gated — NOT required to use the stylist at all, since
+  # DEFAULT_LLM_BACKEND="gemma_local" automatically falls back to Gemini
+  # (see app.core.llm.registry.get_backend_with_fallback) if this isn't
+  # running or its /health check fails. Enable this profile on machines
+  # with VRAM to spare; skip it and just set GEMINI_API_KEY otherwise.
+  #
+  # NOTE: verify the exact GGUF filename against the model repo yourself
+  # before relying on this — GGUF quant naming conventions vary by
+  # uploader/repo
+  # -----------------------------------------------------------------------
+  llama-server:
+    profiles: [stylist-local]
+    image: ghcr.io/ggml-org/llama.cpp:server
+    ports:
+      - "8080:8080"
+    volumes:
+      - llama_models:/models
+    command: >
+      --hf-repo unsloth/gemma-4-E4B-it-GGUF
+      --hf-file gemma-4-E4B-it-Q4_K_M.gguf
+      --host 0.0.0.0 --port 8080
+      --ctx-size 8192
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
 
   db:
     image: pgvector/pgvector:pg15
@@ -124,4 +160,5 @@ volumes:
   postgres_data:
   huggingface_cache:
   u2net_cache:
-  comfy_site_packages: # <--- ADDED HERE
+  comfy_site_packages:
+  llama_models:

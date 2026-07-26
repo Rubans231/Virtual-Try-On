@@ -55,6 +55,10 @@ class Settings(BaseSettings):
     WEIGHTS_DIR: str = (
         "./app/core/weights"  # Container path where model files are stored
     )
+    # docker-compose.yml already sets this env var on api/worker-transformer;
+    # comfyui_pipeline.py previously had it hardcoded to the same value —
+    # wired up here so the env var actually does something.
+    COMFYUI_URL: str = "http://comfyui:8188"
 
     # These are auto-computed in model_validator below
     LOCAL_FLUX_GGUF_PATH: str | None = None
