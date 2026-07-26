@@ -8,7 +8,9 @@ import urllib.request
 class ComfyUIClient:
     def __init__(self):
         # Points to the ComfyUI service on the internal Docker network
-        self.server_address = "http://comfyui:8188"
+        from app.core.config import settings
+
+        self.server_address = settings.COMFYUI_URL
         self.client_id = "vton_api_client"
 
         with open("./app/core/workflow_api.json", "r") as f:
