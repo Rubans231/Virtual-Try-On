@@ -4,6 +4,7 @@ An intelligent, microservice-based Virtual Try-On application. It combines seman
 
 ## Features
 
+- **AI Stylist**: Conversational outfit recommendations ("I have a job interview tomorrow") over your existing garment catalog — complete top/bottom/shoes/accessories picks with confidence scores and explanations, before you ever generate a try-on image. See [AI Stylist Architecture](docs/ai_stylist_architecture.md).
 - **Virtual Try-On**: Generate realistic try-on images using a dual generative pipeline — a Stable Diffusion route and a toggleable Flux-2 route.
 - **Semantic Search**: Text-to-image and image-to-image search capabilities powered by `sentence-transformers` and `pgvector`.
 - **Microservice Architecture**:
@@ -35,6 +36,11 @@ Both routes share the same FastAPI → RabbitMQ → Celery → Redis backend, so
 - **[Architecture Overview](https://github.com/Rubans231/Virtual-Try-On/blob/main/docs/architecture_overview.md)**: System design and component interaction.
 - **[Backend Architecture](https://github.com/Rubans231/Virtual-Try-On/blob/main/docs/backend_architecture.md)**: Detailed API and worker design.
 - **[Frontend Architecture](https://github.com/Rubans231/Virtual-Try-On/blob/main/docs/frontend_architecture.md)**: Frontend components and state management.
+- **[Generation Backends](docs/generation_backends.md)**: The `ImageGenerationBackend` interface behind both routes, and how to plug in a new one (SDXL, Krea, or anything else).
+- **[AI Stylist Architecture](docs/ai_stylist_architecture.md)**: The conversational outfit-recommendation engine — NLU, retrieval, composition, confidence scoring, data model.
+- **[LLM Backends](docs/llm_backends.md)**: The `LanguageModelBackend` interface behind the stylist — local Gemma 4 E4B via llama-server, with a Gemini API fallback for VRAM-constrained machines.
+- **[AI Stylist Architecture](docs/ai_stylist_architecture.md)**: Conversational outfit recommendation — data flow, confidence scoring, data model, API.
+- **[LLM Backends](docs/llm_backends.md)**: The `LanguageModelBackend` interface behind the stylist — local Gemma 4 E4B vs. the Gemini fallback.
 
 ## Research
 
@@ -52,6 +58,8 @@ Summary of what's in there:
 
 Best for local testing with GPU support.
 
+**Prerequisites**: an NVIDIA GPU with [nvidia-container-toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) installed on the host if you're using either generation profile — `worker-inpainting` and `comfyui` request a GPU via Docker Compose's `deploy.resources.reservations.devices`. `docker compose` (Compose V2) is required (see the flag-ordering note in step 3).
+
 1. **Clone & Setup**:
 
    ```
@@ -59,13 +67,38 @@ Best for local testing with GPU support.
    cd vton
    ```
 
-2. **Run Backend & Services**:
+2. **Configure environment** (optional but recommended):
+
+   Create `backend/.env` with at least:
+   ```
+   GEMINI_API_KEY=your-key-here
+   ```
+   Without it, uploads still work and garments still get background-removed, but automatic metadata tagging (category/color/pattern) is skipped — which also means the AI Stylist's search/matching quality drops, since it ranks garments using those tags.
+
+   The AI Stylist also needs an LLM backend for its NLU/explanation steps: `GEMINI_API_KEY` above doubles as this (it's the default fallback), so no extra setup is needed to try the stylist. If you'd rather run its LLM fully locally instead of calling Gemini, add `--profile stylist-local` to the commands in step 3 below — see [LLM Backends](docs/llm_backends.md) for the VRAM tradeoff.
+
+   If `Rupz25/vton-cloth-swap-lora` (used by the `transformer` profile) is ever made gated/private, `launch_comfy.py`'s `huggingface-cli download` step needs an `HF_TOKEN` in the **comfyui container's own environment** (it's a plain shell command, not routed through the app's `.env` loading) — add `environment: - HF_TOKEN=${HF_TOKEN:-}` to the `comfyui` service in `docker-compose.yml` and set `HF_TOKEN` in a `.env` at the repo root (next to `docker-compose.yml`, not `backend/.env`). Not needed for a public repo.
+
+3. **Run Backend & Services** — pick a generation profile. Uploading, background removal, and metadata tagging now work regardless of which profile you choose (or neither) — they run on an always-on `worker-preprocessing` service, decoupled from both generation routes. `--profile` is a **global** flag and must come *before* `up`, not after:
 
    ```
-   docker-compose up --build
+   # Stable Diffusion route only:
+   docker compose --profile inpainting up --build
+
+   # Flux-2 route only — auto-downloads model weights on first run, see below:
+   docker compose --profile transformer up --build
+
+   # Both (needs enough VRAM for both to coexist, or run them on separate machines):
+   docker compose --profile inpainting --profile transformer up --build
    ```
 
-3. **Run Frontend**:
+   Note: this is `docker compose` (space — the current Compose V2 plugin), not the older standalone `docker-compose` (hyphen) binary. If `docker compose` (space) isn't recognized on your machine, install/update via [Docker Desktop or the compose-plugin package](https://docs.docker.com/compose/install/).
+
+   `--profile inpainting` builds `worker-inpainting` from `Dockerfile.inpainting`, which clones and builds Detectron2 from source — this first build can take a long time. `--profile transformer` starts `comfyui`, which runs `app/core/scripts/launch_comfy.py` on boot — a single script that installs ComfyUI itself via [comfy-cli](https://github.com/Comfy-Org/comfy-cli) (`comfy install`), installs the [ComfyUI-GGUF](https://github.com/city96/ComfyUI-GGUF) custom node (required for the GGUF-quantized Flux files), downloads any missing model weights from `Rupz25/vton-cloth-swap-lora` via `huggingface-cli`, then launches the server. Each step is guarded (checks whether ComfyUI/the node/each weight file already exists before doing anything), so a first run takes a while — several GB of weights plus the ComfyUI install itself — but restarting the stack afterward doesn't redo any of it. Two things make that persistence work: the `comfy_site_packages` named volume (holds everything `comfy install`/`comfy node install` pulled in) and `backend/app/core/weights/` being a regular bind-mounted directory (holds the downloaded model files). Run the script manually anytime with `docker compose run --rm comfyui python -m app.core.scripts.launch_comfy`, or tail its output live with `docker compose logs -f comfyui`.
+
+   **Model/package caching**: `huggingface_hub`'s cache (used by the SD1.5 pipeline and the search embedding model) and rembg's background-removal weights are now stored in named Docker volumes (`huggingface_cache`, `u2net_cache`) instead of each container's ephemeral writable layer — they survive `docker compose down` and container recreation, so restarting the stack shouldn't redownload multi-GB files anymore. If you want to reclaim that disk space entirely, `docker compose down -v` removes the volumes too (next run starts fresh).
+
+4. **Run Frontend**:
    Open a new terminal:
 
    ```
@@ -74,10 +107,14 @@ Best for local testing with GPU support.
    npm run dev
    ```
 
-4. **Use**:
+5. **Use**:
    - Frontend: `http://localhost:3000`
    - API Docs: `http://localhost:8000/docs`
    - Toggle the generation route (Stable Diffusion / Flux-2) from the try-on studio in the frontend, or via the relevant backend config — see [Backend Architecture](https://github.com/Rubans231/Virtual-Try-On/blob/main/docs/backend_architecture.md) for the flag/setting name.
+
+**Troubleshooting — uploads stay as raw, unprocessed images**: `worker-preprocessing` should be running regardless of which profile(s) you started — check with `docker compose ps`. If it's not listed at all, you're on an old checkout before background removal was decoupled from the `inpainting` profile; pull latest. If it's listed but keeps restarting, check `docker compose logs -f worker-preprocessing` — the usual cause is rembg's model downloading its weights from GitHub on first use, which needs outbound network access. You can also confirm a specific upload's status directly: `GET /api/v1/ingestion/status/{task_id}` (the `task_id` is returned by the upload response) will show `"status": "failed"` with an error message if the task ran but errored, versus `"status": "PENDING"` forever if nothing is consuming the queue at all.
+
+**Troubleshooting — `comfyui` fails with a missing-node error** (e.g. `CLIPLoaderGGUF` / `UnetLoaderGGUF` not found), or model weights are missing: check `docker compose logs comfyui` first — `launch_comfy.py` logs every step (ComfyUI install, node install, each weight file) live, so this is usually the fastest way to see exactly which step failed and why (network issue, disk space, a renamed file upstream). If ComfyUI itself seems stuck mid-install, `docker compose exec comfyui bash` and check whether `~/comfy/ComfyUI` exists — the script only reruns its setup steps when that directory (or the GGUF node's directory) is missing, so a partial/interrupted install can leave it in a state where the guard thinks setup already finished. Deleting the `comfy_site_packages` volume (`docker volume rm virtual-try-on_comfy_site_packages`) forces everything to reinstall from scratch on the next `up`.
 
 ## Quick Start (Kubernetes)
 

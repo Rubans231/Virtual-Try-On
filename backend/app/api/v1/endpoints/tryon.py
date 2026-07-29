@@ -1,11 +1,13 @@
-from fastapi import APIRouter, UploadFile, File, HTTPException, Form
-from enum import Enum
-import shutil
 import os
+import shutil
 import uuid
-from app.worker.vton_tasks import virtual_tryon_task
-from app.worker.transformer_tasks import transformer_tryon_task
+from enum import Enum
+
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+
 from app.core.celery_app import celery_app
+from app.worker.transformer_tasks import transformer_tryon_task
+from app.worker.vton_tasks import virtual_tryon_task
 
 router = APIRouter()
 
@@ -53,7 +55,7 @@ async def tryon(
         with open(person_path, "wb") as buffer:
             shutil.copyfileobj(person_image.file, buffer)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Could not save file: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Could not save file: {e!s}")
 
     # Dispatch to the appropriate queue / worker
     if mode == TryOnMode.transformer:

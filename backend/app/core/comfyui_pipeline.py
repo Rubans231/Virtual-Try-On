@@ -1,14 +1,16 @@
 import json
-import urllib.request
-import urllib.parse
-import time
 import os
+import time
+import urllib.parse
+import urllib.request
 
 
 class ComfyUIClient:
     def __init__(self):
         # Points to the ComfyUI service on the internal Docker network
-        self.server_address = "http://comfyui:8188"
+        from app.core.config import settings
+
+        self.server_address = settings.COMFYUI_URL
         self.client_id = "vton_api_client"
 
         with open("./app/core/workflow_api.json", "r") as f:
@@ -60,7 +62,9 @@ class ComfyUIClient:
                         print(f"Output image: {final_filename}")
 
                         # The result lives in the shared media/results volume
-                        base_media_dir = os.path.dirname(os.path.dirname(person_image_path))
+                        base_media_dir = os.path.dirname(
+                            os.path.dirname(person_image_path)
+                        )
                         result_path = os.path.join(
                             base_media_dir,
                             "results",

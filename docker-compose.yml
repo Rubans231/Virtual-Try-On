@@ -1,13 +1,30 @@
-version: '3.8'
-
 services:
   api:
     build: ./backend
+    image: vton-backend:latest
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
     ports:
       - "8000:8000"
     volumes:
       - ./backend:/app
+      - huggingface_cache:/root/.cache/huggingface
+    environment:
+      - POSTGRES_SERVER=db
+      - REDIS_HOST=redis
+      - RABBITMQ_HOST=rabbitmq
+      - COMFYUI_URL=http://comfyui:8188
+    depends_on:
+      - db
+      - redis
+      - rabbitmq
+
+  worker-preprocessing:
+    build: ./backend
+    image: vton-backend:latest
+    command: celery -A app.core.celery_app worker --loglevel=info -P solo -Q preprocessing
+    volumes:
+      - ./backend:/app
+      - u2net_cache:/root/.u2net
     environment:
       - POSTGRES_SERVER=db
       - REDIS_HOST=redis
@@ -17,18 +34,16 @@ services:
       - redis
       - rabbitmq
 
-  # -----------------------------------------------------------------------
-  # Inpainting worker: SD 1.5 + DensePose + IP-Adapter
-  # Requires a GPU. Consumes the 'gpu-inpainting' queue.
-  # -----------------------------------------------------------------------
   worker-inpainting:
     profiles: [inpainting]
     build:
       context: ./backend
       dockerfile: Dockerfile.inpainting
-    command: celery -A app.core.celery_app worker --loglevel=info -P solo -Q gpu-inpainting,cpu-worker
+    image: vton-inpainting:latest
+    command: celery -A app.core.celery_app worker --loglevel=info -P solo -Q gpu-inpainting
     volumes:
       - ./backend:/app
+      - huggingface_cache:/root/.cache/huggingface
     environment:
       - POSTGRES_SERVER=db
       - REDIS_HOST=redis
@@ -43,15 +58,12 @@ services:
           devices:
             - driver: nvidia
               count: 1
-              capabilities: [ gpu ]
+              capabilities: [gpu]
 
-  # -----------------------------------------------------------------------
-  # Transformer worker: Flux 2 via ComfyUI (no direct GPU — offloaded to comfyui)
-  # Consumes the 'gpu-transformer' queue and dispatches jobs over HTTP.
-  # -----------------------------------------------------------------------
   worker-transformer:
     profiles: [transformer]
     build: ./backend
+    image: vton-backend:latest
     command: celery -A app.core.celery_app worker --loglevel=info -P solo -Q gpu-transformer
     volumes:
       - ./backend:/app
@@ -59,39 +71,70 @@ services:
       - POSTGRES_SERVER=db
       - REDIS_HOST=redis
       - RABBITMQ_HOST=rabbitmq
+      - COMFYUI_URL=http://comfyui:8188
     depends_on:
       - db
       - redis
       - rabbitmq
       - comfyui
 
-  # -----------------------------------------------------------------------
-  # ComfyUI inference server: Flux 2 Klein 4B (GGUF) + ComfyUI-GGUF custom node
-  # GPU assigned here. Exposes port 8188 on the internal network.
-  # -----------------------------------------------------------------------
+  # Long-running ComfyUI server & model manager.
+  # No separate init containers anymore (model-downloader / comfyui-node-setup
+  # from an earlier iteration are gone) — launch_comfy.py handles ComfyUI
+  # install, the ComfyUI-GGUF custom node, and model weight downloads itself,
+  # guarded to only run once (see the script for the exact checks).
   comfyui:
     profiles: [transformer]
-    image: yanwk/comfyui-boot:cu128-slim
+    build: ./backend
+    image: vton-backend:latest
+    command: python -m app.core.scripts.launch_comfy
+    environment:
+      - PYTHONUNBUFFERED=1
+      - COMFY_CLI_DISABLE_ANALYTICS=true # <--- Bypasses telemetry prompts
     ports:
       - "8188:8188"
-    environment:
-      - CLI_ARGS=--listen 0.0.0.0 --port 8188
     volumes:
-      - ./backend/custom_nodes:/root/ComfyUI/custom_nodes
-      - ./backend/app/core/weights:/root/ComfyUI/models/unet
-      - ./backend/app/core/weights:/root/ComfyUI/models/clip
-      - ./backend/app/core/weights:/root/ComfyUI/models/vae
-      - ./backend/app/core/weights:/root/ComfyUI/models/loras
-      # Shared media volume: FastAPI writes person images here; ComfyUI reads from input/
-      - ./backend/media:/root/ComfyUI/input
-      - ./backend/media/results:/root/ComfyUI/output
+      - ./backend:/app
+      - comfy_site_packages:/usr/local/lib/python3.10/site-packages
     deploy:
       resources:
         reservations:
           devices:
             - driver: nvidia
               count: 1
-              capabilities: [ gpu ]
+              capabilities: [gpu]
+
+  # -----------------------------------------------------------------------
+  # AI Stylist's local LLM backend: Gemma 4 E4B via llama-server (llama.cpp).
+  # Profile-gated — NOT required to use the stylist at all, since
+  # DEFAULT_LLM_BACKEND="gemma_local" automatically falls back to Gemini
+  # (see app.core.llm.registry.get_backend_with_fallback) if this isn't
+  # running or its /health check fails. Enable this profile on machines
+  # with VRAM to spare; skip it and just set GEMINI_API_KEY otherwise.
+  #
+  # NOTE: verify the exact GGUF filename against the model repo yourself
+  # before relying on this — GGUF quant naming conventions vary by
+  # uploader/repo
+  # -----------------------------------------------------------------------
+  llama-server:
+    profiles: [stylist-local]
+    image: ghcr.io/ggml-org/llama.cpp:server
+    ports:
+      - "8080:8080"
+    volumes:
+      - llama_models:/models
+    command: >
+      --hf-repo unsloth/gemma-4-E4B-it-GGUF
+      --hf-file gemma-4-E4B-it-Q4_K_M.gguf
+      --host 0.0.0.0 --port 8080
+      --ctx-size 8192
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
 
   db:
     image: pgvector/pgvector:pg15
@@ -101,21 +144,21 @@ services:
       - POSTGRES_USER=postgres
       - POSTGRES_PASSWORD=password
       - POSTGRES_DB=vton
-    # No host port needed — only accessed internally via service name 'db'
 
   redis:
     image: redis:7-alpine
-    # No host port needed — only accessed internally via service name 'redis'
 
   rabbitmq:
     image: rabbitmq:3-management
     ports:
-      # 5672 (AMQP) not exposed — blocked by Windows Hyper-V port reservation
-      # Containers connect via internal Docker network
-      - "15672:15672"  # Management UI only
+      - "15672:15672"
     environment:
       - RABBITMQ_DEFAULT_USER=guest
       - RABBITMQ_DEFAULT_PASS=guest
 
 volumes:
   postgres_data:
+  huggingface_cache:
+  u2net_cache:
+  comfy_site_packages:
+  llama_models:
