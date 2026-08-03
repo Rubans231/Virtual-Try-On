@@ -1,0 +1,193 @@
+/* ==========================================================================
+   The Atelier — design tokens
+   Boutique atelier direction: a considered, personal fitting-room feel,
+   not a SaaS dashboard. See the design plan in conversation for the full
+   reasoning — summarized here as tokens.
+   ========================================================================== */
+
+:root {
+  /* --- Palette ---
+     Deliberately not cream+terracotta (the default AI look) — a cooler,
+     pinker "blush stone" base with a single deep-green signature accent
+     and a brass metallic for detail work, evoking an actual atelier:
+     stone floors, green velvet, brass fixture hardware. */
+  --color-bg: #f5efea;
+  --color-bg-raised: #fbf8f5;
+  --color-ink: #2a2420;
+  --color-ink-soft: #6b6058;
+  --color-ink-faint: #a89e94;
+
+  --color-accent: #1f3d2e; /* deep bottle green — the one signature color */
+  --color-accent-soft: #35563f;
+  --color-accent-wash: #e7ede9; /* accent tinted onto the background for subtle fills */
+
+  --color-brass: #b08d57;
+  --color-brass-soft: #d9c7a3;
+
+  --color-rose: #d9b8ac; /* hover/highlight only, never a primary color */
+
+  --color-border: #e3d9cd;
+  --color-border-strong: #cbb99f;
+
+  --color-error: #8c3a2b;
+  --color-error-wash: #f3e3df;
+
+  /* --- Type ---
+     Cormorant Garamond: display face, used with restraint (headlines,
+     the fitting-room plate, pull quotes from the stylist). Work Sans:
+     body/UI, tracked wide on small-caps labels for boutique signage feel. */
+  --font-display: 'Cormorant Garamond', 'Times New Roman', serif;
+  --font-body: 'Work Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+
+  --text-label: 0.6875rem; /* small-caps labels, tracked wide */
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-display-sm: 1.75rem;
+  --text-display-md: 2.5rem;
+  --text-display-lg: 3.5rem;
+
+  /* --- Space & shape ---
+     Generous, asymmetric. Hairlines, not heavy shadows — a boutique
+     doesn't need drop-shadows to feel premium, it needs restraint. */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+  --space-24: 6rem;
+
+  --radius-sm: 2px;
+  --radius-md: 4px;
+
+  --shadow-soft: 0 1px 3px rgba(42, 36, 32, 0.06), 0 8px 24px rgba(42, 36, 32, 0.04);
+
+  --ease-atelier: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  font-size: var(--text-base);
+  font-weight: 400;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+#app {
+  min-height: 100vh;
+}
+
+h1,
+h2,
+h3,
+.display {
+  font-family: var(--font-display);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  margin: 0;
+  color: var(--color-ink);
+}
+
+.label {
+  font-family: var(--font-body);
+  font-size: var(--text-label);
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-ink-soft);
+}
+
+.label--accent {
+  color: var(--color-accent);
+}
+
+a {
+  color: inherit;
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+}
+
+/* Hairline divider — used instead of cards/shadows to separate content,
+   matching the "structure is information, not decoration" principle:
+   a thin brass rule reads as a boutique receipt/ledger line. */
+.hr-brass {
+  border: none;
+  border-top: 1px solid var(--color-border);
+  margin: 0;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-6);
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-accent);
+  font-family: var(--font-body);
+  font-size: var(--text-label);
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  transition: background-color 220ms var(--ease-atelier), color 220ms var(--ease-atelier);
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--color-accent);
+  color: var(--color-bg-raised);
+}
+
+.btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.btn--filled {
+  background: var(--color-accent);
+  color: var(--color-bg-raised);
+}
+
+.btn--filled:hover:not(:disabled) {
+  background: var(--color-accent-soft);
+  color: var(--color-bg-raised);
+}
+
+.btn:focus-visible,
+a:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
