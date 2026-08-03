@@ -98,14 +98,23 @@ Best for local testing with GPU support.
 
    **Model/package caching**: `huggingface_hub`'s cache (used by the SD1.5 pipeline and the search embedding model) and rembg's background-removal weights are now stored in named Docker volumes (`huggingface_cache`, `u2net_cache`) instead of each container's ephemeral writable layer — they survive `docker compose down` and container recreation, so restarting the stack shouldn't redownload multi-GB files anymore. If you want to reclaim that disk space entirely, `docker compose down -v` removes the volumes too (next run starts fresh).
 
-4. **Run Frontend**:
-   Open a new terminal:
+4. **Run Frontend** — two options, same backend underneath:
 
+   **React/Next.js** (the original):
    ```
    cd frontend
    npm install
    npm run dev
    ```
+   Runs at `http://localhost:3000`.
+
+   **SvelteKit** (`frontend-svelte/`) — a from-scratch redesign ("The Atelier": a boutique-fitting-room aesthetic — blush-stone + deep bottle green + brass, Cormorant Garamond display type — rather than the dark-dashboard look) covering the same features (wardrobe browse/search/upload, the fitting mirror, the AI Stylist chat, and a generation-backend picker with explicit "prepare this model" loading):
+   ```
+   cd frontend-svelte
+   npm install
+   npm run dev
+   ```
+   Runs at `http://localhost:5173`. Configured as a static SPA (`adapter-static`, no SSR, no Node server needed to host the build) since every request already goes straight to the FastAPI backend at `localhost:8000` — same division of responsibility as the React version. I wrote this but haven't been able to run `npm install`/`npm run build` myself in this environment (no network access), so give it a build before relying on it.
 
 5. **Use**:
    - Frontend: `http://localhost:3000`
