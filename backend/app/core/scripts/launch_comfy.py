@@ -55,8 +55,8 @@ def main():
     if not comfy_root.exists():
         logger.info("ComfyUI directory not found. Initializing setup...")
         setup_commands = [
-            "comfy --skip-prompt --no-enable-telemetry --workspace=/app/ install --nvidia --fast-deps",
-            "comfy node --workspace=/app/ install ComfyUI-GGUF --uv-compile --verbose",
+            "comfy --skip-prompt --no-enable-telemetry --workspace=/app/ComfyUI install --nvidia --fast-deps",
+            "comfy --workspace=/app/ComfyUI node install ComfyUI-GGUF --uv-compile --verbose",
         ]
         for cmd in setup_commands:
             run_command_live(cmd)
