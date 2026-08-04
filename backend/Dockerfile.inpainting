@@ -1,4 +1,13 @@
-FROM python:3.10-slim
+FROM python:3.11-slim
+# Upgraded from 3.10 alongside the other two Dockerfiles. This is the one
+# to watch: Detectron2 is built from source below (not a prebuilt wheel),
+# which generally adapts to whatever Python/torch is present rather than
+# needing an exact prebuilt-wheel version match — general guidance says
+# 3.8-3.11 is fine, and I found a report of this exact from-source pattern
+# working on 3.11 — but Detectron2's build has a history of being fragile
+# about exact version combinations, and I can't build/test this myself
+# (no GPU in this sandbox). If this Dockerfile is the one that breaks,
+# that's why.
 
 WORKDIR /app
 
