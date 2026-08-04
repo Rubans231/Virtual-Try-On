@@ -73,10 +73,15 @@ from fastapi.staticfiles import StaticFiles
 app.mount("/media", StaticFiles(directory="media"), name="media")
 
 
-# Set all CORS enabled origins
+# Set all CORS enabled origins — both frontends (React on :3000, SvelteKit
+# on :5173) need to be allowed, or the browser silently blocks every
+# fetch() from whichever one isn't listed (this is exactly what caused
+# garments to process successfully server-side but never appear in the
+# Svelte frontend: its origin wasn't allowed, so every list/status/backend
+# request failed in the browser before ever reaching FastAPI).
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],
+    allow_origins=settings.CORS_ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

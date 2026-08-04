@@ -16,12 +16,12 @@ To add a new backend:
 
 See docs/generation_backends.md for a full walkthrough.
 """
-
 from __future__ import annotations
 
 import importlib
 import logging
 import threading
+from typing import Dict, List, Type
 
 from app.core.config import settings
 from app.core.generation.base import ImageGenerationBackend
@@ -30,14 +30,15 @@ from app.core.generation.exceptions import BackendNotRegisteredError
 logger = logging.getLogger("vton.generation")
 
 # name -> "module.path:ClassName"
-_BACKEND_PATHS: dict[str, str] = {
+_BACKEND_PATHS: Dict[str, str] = {
     "inpainting": "app.core.generation.backends.inpainting_backend:InpaintingBackend",
     "flux_transformer": "app.core.generation.backends.flux_transformer_backend:FluxTransformerBackend",
     "sdxl": "app.core.generation.backends.sdxl_backend:SDXLBackend",
     "krea": "app.core.generation.backends.krea_backend:KreaBackend",
+    "mage_flow_edit": "app.core.generation.backends.mage_flow_backend:MageFlowEditBackend",
 }
 
-_instances: dict[str, ImageGenerationBackend] = {}
+_instances: Dict[str, ImageGenerationBackend] = {}
 _lock = threading.Lock()
 
 
@@ -47,7 +48,7 @@ def register_backend(name: str, import_path: str) -> None:
     _BACKEND_PATHS[name] = import_path
 
 
-def _import_backend_class(import_path: str) -> type[ImageGenerationBackend]:
+def _import_backend_class(import_path: str) -> Type[ImageGenerationBackend]:
     module_path, class_name = import_path.split(":")
     module = importlib.import_module(module_path)
     return getattr(module, class_name)
@@ -85,7 +86,7 @@ def default_backend() -> ImageGenerationBackend:
     return get_backend(settings.DEFAULT_GENERATION_BACKEND)
 
 
-def available_backends() -> list[str]:
+def available_backends() -> List[str]:
     """Names of backends that are both registered and enabled."""
     enabled = settings.GENERATION_BACKENDS_ENABLED
     names = enabled if enabled else list(_BACKEND_PATHS)

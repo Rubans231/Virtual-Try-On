@@ -17,6 +17,24 @@ bf16 (no GGUF-quantized build exists for this model as of writing), with
 than the existing GGUF-quantized Flux-2 Klein route. It's also
 meaningfully faster per the same benchmarks (1.02s/edit vs several seconds
 for the diffusion routes), so the trade is VRAM headroom for latency.
+
+No separate model-download script exists for this backend, unlike the
+Flux/ComfyUI route (app/core/scripts/launch_comfy.py) — that one's
+necessary because ComfyUI needs individual weight files placed in specific
+directories by hand. `MageFlowPipeline.from_pretrained(model_id)` below
+downloads everything in one call (transformer + VAE + text encoder,
+standard HF snapshot download), cached in the same `huggingface_cache`
+Docker volume the SD1.5 pipeline already uses.
+
+Not sharable with the Flux-2 route's VAE/text-encoder, in case that comes
+up: different VAEs entirely (this model's own "Mage-VAE" vs Flux-2's, not
+interchangeable — swapping VAEs across model families breaks generation),
+and while both routes' text encoders happen to be Qwen3-based, Flux-2's
+ComfyUI workflow uses plain Qwen3-4B (GGUF, loaded by ComfyUI's own node)
+while this uses Qwen3-VL (a materially different architecture — adds a
+whole vision encoder + cross-modal merger on top of the Qwen3 backbone,
+not just a quantization of the same checkpoint), loaded via standard HF
+transformers. Different weights, different formats, different runtimes.
 """
 from __future__ import annotations
 

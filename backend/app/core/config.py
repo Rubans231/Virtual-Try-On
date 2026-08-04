@@ -60,6 +60,17 @@ class Settings(BaseSettings):
     # wired up here so the env var actually does something.
     COMFYUI_URL: str = "http://comfyui:8188"
 
+    # --- Mage-Flow-Edit-Turbo ---
+    # "none" | "8bit" | "4bit" — see app/core/generation/backends/mage_flow_backend.py
+    # for the honest caveats: not verified against mage_flow's actual
+    # from_pretrained() signature, and quantizing this specific model's
+    # encoder may affect fidelity to the reference images more than a
+    # typical text-only encoder would (it encodes the images too).
+    MAGE_FLOW_TEXT_ENCODER_QUANTIZATION: str = "none"
+    # Lower this first (768, 512) if you're VRAM-constrained — it's the
+    # guaranteed-safe lever, unlike the quantization option above.
+    MAGE_FLOW_MAX_SIZE: int = 1024
+
     # These are auto-computed in model_validator below
     LOCAL_FLUX_GGUF_PATH: str | None = None
     LOCAL_FLUX_CONFIG_PATH: str | None = None
@@ -102,6 +113,15 @@ class Settings(BaseSettings):
     LOCAL_LLM_TIMEOUT_SECONDS: float = 60.0
 
     GEMINI_CHAT_MODEL: str = "gemini-3.1-flash-lite"
+
+    # --- CORS ---
+    # Both frontends' dev-server origins, allowed by default. Add your
+    # deployed frontend's real origin here (or override via .env) once
+    # this isn't just running on localhost anymore.
+    CORS_ALLOWED_ORIGINS: list[str] = [
+        "http://localhost:3000",  # React/Next.js (frontend/)
+        "http://localhost:5173",  # SvelteKit (frontend-svelte/)
+    ]
 
     class Config:
         env_file = ".env"
