@@ -78,7 +78,7 @@ Best for local testing with GPU support.
 1. **Clone & Setup**:
 
    ```
-   git clone <repository-url>
+   git clone https://github.com/Rubans231/Virtual-Try-On.git
    cd vton
    ```
 
