@@ -15,7 +15,7 @@ An intelligent, microservice-based Virtual Try-On application. It combines seman
 
 ## Generative Pipelines
 
-The system supports two interchangeable generation routes, selectable at inference time:
+The system supports three interchangeable generation routes, chosen via `mode=` on `POST /tryon` (or the model picker in either frontend — see below):
 
 ### 1. Stable Diffusion route
 The original try-on pipeline, built on Stable Diffusion for garment-swap inpainting.
@@ -28,7 +28,24 @@ An alternative pipeline built around a **Quantized Rectified Flow Transformer (F
 - LoRA adapter (default merge strength 0.85) preserves high-frequency garment detail — logos, embroidery, knit texture — that standard diffusion pipelines tend to blur.
 - Automated preprocessing: `Rembg` for garment background/foreground extraction, Gemini Flash API for garment captioning, `Qwen_4b` (quantized) as the text/image conditioning encoder.
 
-Both routes share the same FastAPI → RabbitMQ → Celery → Redis backend, so switching routes doesn't change the deployment topology — only which model the worker loads.
+### 3. Mage-Flow-Edit-Turbo route (opt-in — not enabled by default)
+Built on [microsoft/Mage-Flow-Edit-Turbo](https://huggingface.co/microsoft/Mage-Flow-Edit-Turbo), a 4B instruction-based image editor. Rather than a mask/pose-estimation/workflow-graph approach, its multi-image `edit()` API takes the person photo and garment photo together with a plain-language instruction and composites them directly. Faster per-edit than the other two routes (~1s at 1024² per the model card), but heavier on VRAM — bf16, no quantized build exists yet, ~18-20GB peak at 1024² per the model card's own benchmark. See [`docs/generation_backends.md`](docs/generation_backends.md) for the VRAM-vs-quality tradeoffs (including an experimental text-encoder-quantization option) before turning this on.
+
+**To actually use it**, three things need to line up — it's off by default specifically so it can't get used by accident on a card that doesn't have the VRAM for it:
+1. `docker compose --profile mageflow up --build` — starts `worker-mageflow`, built from its own `Dockerfile.mageflow` (a separate, much newer torch/CUDA stack than the other two routes; see the Dockerfile's comments if your host's driver needs a different CUDA index than the cu126 default).
+2. Add `mage_flow_edit` to `GENERATION_BACKENDS_ENABLED` in `backend/.env` (default is `inpainting,flux_transformer` — this route is deliberately excluded until you opt in).
+3. Once both are true, it shows up automatically in **both frontends' model picker** (`GET /api/v1/tryon/backends` lists what's enabled; picking it there calls `POST /api/v1/tryon/backends/mage_flow_edit/load` to warm the model up *before* you generate, rather than eating that load time on your first try-on request — see the next section).
+
+Every route shares the same FastAPI → RabbitMQ → Celery → Redis backend, so adding a route doesn't change the deployment topology — only which model the worker loads.
+
+## Choosing & loading a model from the frontend
+
+Both frontends have a model picker (`BackendPicker.svelte` in the SvelteKit app; the mode toggle in `MagicMirror.tsx` for the React one) backed by two endpoints:
+
+- `GET /api/v1/tryon/backends` — every backend, whether it's currently enabled (per `GENERATION_BACKENDS_ENABLED`), and whether its worker is actually running.
+- `POST /api/v1/tryon/backends/{mode}/load` — dispatches a `warmup_backend_task` to that mode's specific queue/worker, which calls the backend's `warmup()` (eagerly loads weights) instead of waiting for the first real generation request to pay that cost. The frontend polls this task and shows "Preparing… → Prepared" before letting you generate.
+
+This is also what "don't load models on boot" already means architecturally: no backend's weights load at container startup — every `ImageGenerationBackend.warmup()` (and the plain first-use lazy load if you skip the explicit "prepare" step) only runs when something actually asks for it. Nothing changes here whether you have one generation profile running or all three.
 
 ## Documentation
 
@@ -37,10 +54,8 @@ Both routes share the same FastAPI → RabbitMQ → Celery → Redis backend, so
 - **[Backend Architecture](https://github.com/Rubans231/Virtual-Try-On/blob/main/docs/backend_architecture.md)**: Detailed API and worker design.
 - **[Frontend Architecture](https://github.com/Rubans231/Virtual-Try-On/blob/main/docs/frontend_architecture.md)**: Frontend components and state management.
 - **[Generation Backends](docs/generation_backends.md)**: The `ImageGenerationBackend` interface behind both routes, and how to plug in a new one (SDXL, Krea, or anything else).
-- **[AI Stylist Architecture](docs/ai_stylist_architecture.md)**: The conversational outfit-recommendation engine — NLU, retrieval, composition, confidence scoring, data model.
 - **[LLM Backends](docs/llm_backends.md)**: The `LanguageModelBackend` interface behind the stylist — local Gemma 4 E4B via llama-server, with a Gemini API fallback for VRAM-constrained machines.
 - **[AI Stylist Architecture](docs/ai_stylist_architecture.md)**: Conversational outfit recommendation — data flow, confidence scoring, data model, API.
-- **[LLM Backends](docs/llm_backends.md)**: The `LanguageModelBackend` interface behind the stylist — local Gemma 4 E4B vs. the Gemini fallback.
 
 ## Research
 
@@ -108,7 +123,7 @@ Best for local testing with GPU support.
    ```
    Runs at `http://localhost:3000`.
 
-   **SvelteKit** (`frontend-svelte/`) — a from-scratch redesign ("The Atelier": a boutique-fitting-room aesthetic — blush-stone + deep bottle green + brass, Cormorant Garamond display type — rather than the dark-dashboard look) covering the same features (wardrobe browse/search/upload, the fitting mirror, the AI Stylist chat, and a generation-backend picker with explicit "prepare this model" loading):
+   **SvelteKit** (`frontend-svelte/`) — a from-scratch redesign ("The Atelier": a boutique-fitting-room aesthetic — blush-stone + deep bottle green + brass, Cormorant Garamond display type — rather than the dark-dashboard look, with a light/dark toggle in the header that keeps the same identity rather than switching to a generic dark palette) covering the same features (wardrobe browse/search/upload, the fitting mirror, the AI Stylist chat, and a generation-backend picker with explicit "prepare this model" loading):
    ```
    cd frontend-svelte
    npm install
