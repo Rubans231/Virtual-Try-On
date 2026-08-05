@@ -95,7 +95,7 @@ services:
       - "8188:8188"
     volumes:
       - ./backend:/app
-      - comfy_site_packages:/usr/local/lib/python3.10/site-packages
+      - comfy_site_packages:/usr/local/lib/python3.11/site-packages
     deploy:
       resources:
         reservations:
@@ -114,7 +114,7 @@ services:
   #
   # NOTE: verify the exact GGUF filename against the model repo yourself
   # before relying on this — GGUF quant naming conventions vary by
-  # uploader/repo
+  # uploader/repo and I couldn't confirm the precise filename from here.
   # -----------------------------------------------------------------------
   llama-server:
     profiles: [stylist-local]
@@ -128,6 +128,40 @@ services:
       --hf-file gemma-4-E4B-it-Q4_K_M.gguf
       --host 0.0.0.0 --port 8080
       --ctx-size 8192
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+  # -----------------------------------------------------------------------
+  # Mage-Flow-Edit-Turbo worker: multi-image instruction editing
+  # (microsoft/Mage-Flow-Edit-Turbo). Own dedicated image — needs a much
+  # newer torch/CUDA stack than worker-inpainting (torch 2.13, cu12x) and
+  # isn't quantized (bf16, ~18-20GB peak VRAM per the model card), so it
+  # doesn't share a build or a queue with anything else. Not in
+  # GENERATION_BACKENDS_ENABLED by default — opt in via config once you've
+  # confirmed your GPU has the VRAM headroom.
+  # -----------------------------------------------------------------------
+  worker-mageflow:
+    profiles: [mageflow]
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.mageflow
+    image: vton-mageflow:latest
+    volumes:
+      - ./backend:/app
+      - huggingface_cache:/root/.cache/huggingface
+    environment:
+      - POSTGRES_SERVER=db
+      - REDIS_HOST=redis
+      - RABBITMQ_HOST=rabbitmq
+    depends_on:
+      - db
+      - redis
+      - rabbitmq
     deploy:
       resources:
         reservations:
