@@ -87,8 +87,20 @@ RUN uv pip install --system setuptools wheel ninja && \
 WORKDIR /app
 COPY requirements.base.txt ./
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv pip install --system -r requirements.base.txt && \
-    uv pip install --system -U "huggingface_hub>=0.25.0,<1.0.0" "transformers>=4.49.0"
+    uv pip install --system -r requirements.base.txt
+
+# requirements.base.txt above pins huggingface_hub==0.25.2 (fine for the
+# other containers that share it — api/worker-preprocessing/comfyui don't
+# touch DDUF-format repos at all). That install runs AFTER Mage-Flow's own
+# requirements.txt though, and since installs in one environment are
+# cumulative with whichever runs last winning, it was silently downgrading
+# whatever huggingface_hub version Mage-Flow's own requirements wanted —
+# DDUF tooling only landed in huggingface_hub 0.27.0, so this is almost
+# certainly what caused the DDUF error. Force it back up as the last word
+# in THIS container specifically, rather than bumping the shared
+# requirements.base.txt (which would affect three other containers that
+# are working fine right now, for a fix only this one needs).
+RUN uv pip install --system "huggingface_hub>=0.27.1"
 
 COPY . .
 
