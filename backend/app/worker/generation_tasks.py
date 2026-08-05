@@ -15,14 +15,14 @@ The two legacy tasks (`app.worker.vton_tasks.virtual_tryon_task` and
 names, same queues — for backward compatibility, and now both delegate to
 this same code path internally. See docs/generation_backends.md.
 """
-
 from __future__ import annotations
-from app.core.celery_app import celery_app
 
 import logging
 import os
 import shutil
 from uuid import UUID
+
+from app.core.celery_app import celery_app
 
 from app.core.generation.exceptions import GenerationError
 from app.core.generation.registry import get_backend
@@ -47,21 +47,15 @@ def warmup_backend_task(backend_name: str):
         backend.warmup()
         return {"status": "loaded", "backend": backend_name}
     except GenerationError as exc:
-        logger.error(
-            "task.warmup_failed", extra={"backend": backend_name, "error": str(exc)}
-        )
+        logger.error("task.warmup_failed", extra={"backend": backend_name, "error": str(exc)})
         return {"status": "failed", "error": str(exc), "backend": backend_name}
     except Exception as exc:  # noqa: BLE001
-        logger.exception(
-            "task.warmup_unexpected_error", extra={"backend": backend_name}
-        )
+        logger.exception("task.warmup_unexpected_error", extra={"backend": backend_name})
         return {"status": "failed", "error": str(exc), "backend": backend_name}
 
 
 @celery_app.task(name="app.worker.generation_tasks.run_generation_task")
-def run_generation_task(
-    backend_name: str, person_image_path: str, garment_id: str, output_path: str
-):
+def run_generation_task(backend_name: str, person_image_path: str, garment_id: str, output_path: str):
     """
     1. Fetch the garment's processed_image_path from the DB.
     2. Run the named backend through the ImageGenerationBackend interface.
@@ -80,11 +74,7 @@ def run_generation_task(
             db.close()
 
         if not garment or not garment.processed_image_path:
-            return {
-                "status": "failed",
-                "error": "Garment not found or not processed",
-                "backend": backend_name,
-            }
+            return {"status": "failed", "error": "Garment not found or not processed", "backend": backend_name}
 
         garment_path = garment.processed_image_path.replace("\\", "/")
 
@@ -104,17 +94,12 @@ def run_generation_task(
     except GenerationError as exc:
         logger.error(
             "task.generation_failed",
-            extra={
-                "backend": backend_name,
-                "garment_id": garment_id,
-                "error": str(exc),
-            },
+            extra={"backend": backend_name, "garment_id": garment_id, "error": str(exc)},
         )
         return {"status": "failed", "error": str(exc), "backend": backend_name}
 
     except Exception as exc:  # noqa: BLE001 - final safety net, never crash the worker
         logger.exception(
-            "task.unexpected_error",
-            extra={"backend": backend_name, "garment_id": garment_id},
+            "task.unexpected_error", extra={"backend": backend_name, "garment_id": garment_id}
         )
         return {"status": "failed", "error": str(exc), "backend": backend_name}

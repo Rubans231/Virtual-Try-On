@@ -2,7 +2,7 @@ import io
 import json
 from uuid import UUID
 
-from celery import shared_task
+from app.core.celery_app import celery_app
 from PIL import Image
 from rembg import remove
 
@@ -10,7 +10,7 @@ from app.db.session import SessionLocal
 from app.models.garment import Garment
 
 
-@shared_task(name="app.worker.tasks.remove_background_task")
+@celery_app.task(name="app.worker.tasks.remove_background_task")
 def remove_background_task(input_path: str, output_path: str, garment_id: str):
     """
     Reads an image from input_path, removes background, removes any alpha matting artifacts,
@@ -54,7 +54,7 @@ def remove_background_task(input_path: str, output_path: str, garment_id: str):
         return {"status": "failed", "error": str(e)}
 
 
-@shared_task(name="app.worker.tasks.extract_metadata_task")
+@celery_app.task(name="app.worker.tasks.extract_metadata_task")
 def extract_metadata_task(image_path: str, garment_id: str):
     """
     Uses Gemini 1.5 Flash to extract metadata from the garment image.
