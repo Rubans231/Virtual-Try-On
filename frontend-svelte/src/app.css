@@ -191,3 +191,46 @@ textarea:focus-visible {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ==========================================================================
+   Dark theme — same tokens, same "boutique atelier" identity, not a
+   separate generic dark-SaaS palette. Warm near-black rather than true
+   black (keeps the fitting-room warmth instead of going cold/clinical),
+   brass and the bottle green both brightened slightly since they'd read
+   as muddy/low-contrast against dark at their light-theme values.
+   Toggled by setting data-theme="dark" on <html> — see
+   src/lib/theme.ts and ThemeToggle.svelte.
+   ========================================================================== */
+:root[data-theme='dark'] {
+  --color-bg: #17140f;
+  --color-bg-raised: #201c16;
+  --color-ink: #ede6db;
+  --color-ink-soft: #a89e8f;
+  --color-ink-faint: #6b6355;
+
+  --color-accent: #4a7a5c;
+  --color-accent-soft: #5c8f6d;
+  --color-accent-wash: #1e2b21;
+
+  --color-brass: #cba76c;
+  --color-brass-soft: #8a7248;
+
+  --color-rose: #b8877a;
+
+  --color-border: #332d24;
+  --color-border-strong: #4a4034;
+
+  --color-error: #d4685a;
+  --color-error-wash: #3a211c;
+
+  --shadow-soft: 0 1px 3px rgba(0, 0, 0, 0.35), 0 8px 24px rgba(0, 0, 0, 0.25);
+}
+
+/* Only transition color/background changes (not everything — avoids the
+   flash-of-transition on unrelated hover states) when the theme itself
+   flips, so it reads as a deliberate cross-fade rather than a snap. */
+.theme-transitioning,
+.theme-transitioning * {
+  transition: background-color 240ms var(--ease-atelier), color 240ms var(--ease-atelier),
+    border-color 240ms var(--ease-atelier) !important;
+}

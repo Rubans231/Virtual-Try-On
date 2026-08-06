@@ -5,6 +5,7 @@
   import GarmentUploader from '../lib/components/GarmentUploader.svelte';
   import StylistChat from '../lib/components/StylistChat.svelte';
   import FittingMirror from '../lib/components/FittingMirror.svelte';
+  import ThemeToggle from '../lib/components/ThemeToggle.svelte';
 
   let garments: Garment[] = $state([]);
   let selectedGarmentId: string | null = $state(null);
@@ -48,6 +49,7 @@
     <nav class="tabs">
       <button class:active={tab === 'wardrobe'} onclick={() => (tab = 'wardrobe')}>Wardrobe</button>
       <button class:active={tab === 'stylist'} onclick={() => (tab = 'stylist')}>Your Stylist</button>
+      <ThemeToggle />
     </nav>
   </header>
 
@@ -113,6 +115,7 @@
 
   .tabs {
     display: flex;
+    align-items: center;
     gap: var(--space-6);
   }
 
