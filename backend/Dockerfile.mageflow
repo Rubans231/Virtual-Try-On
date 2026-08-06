@@ -1,105 +1,51 @@
-# Dedicated image for the Mage-Flow-Edit-Turbo backend. Kept fully separate
-# from Dockerfile.inpainting (CUDA 11.8 / torch for SD1.5+Detectron2) and
-# the vton-backend image (no torch at all) — Mage-Flow needs a much newer
-# torch/CUDA stack (torch 2.13, cu12x) and flash-attn built against it, and
-# mixing that with either of the other two pinned environments isn't safe.
-#
-# IMPORTANT — image size trade-off, not a bug: this MUST be an NVIDIA
-# "devel" base image, not a plain python:*-slim one. flash-attn compiles a
-# real CUDA extension at install time, which needs nvcc (the CUDA
-# compiler) — python:3.11-slim only ever had torch's bundled CUDA
-# *runtime* libraries, never the compiler, which is exactly what the
-# "CUDA_HOME environment variable is not set" build failure was. The
-# devel image is multiple GB larger than python:3.11-slim on its own,
-# before anything else gets installed — there's no way around that and
-# still compile flash-attn; if that's unwelcome, the alternative is
-# investigating whether Mage-Flow can fall back to a non-flash-attention
-# path (I haven't verified whether it can — the model card lists
-# flash-attn as a required install step, not an optional one).
-FROM nvidia/cuda:12.6.3-devel-ubuntu22.04
+FROM pytorch/pytorch:2.4.0-cuda12.1-cudnn9-runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     UV_PROGRESS=auto \
     UV_HTTP_TIMEOUT=300 \
-    DEBIAN_FRONTEND=noninteractive \
-    CUDA_HOME=/usr/local/cuda
+    DEBIAN_FRONTEND=noninteractive
 
 WORKDIR /app
 
-# This base image has CUDA but no Python at all, and Ubuntu 22.04's own
-# repos only have Python 3.10 by default — deadsnakes is the standard,
-# well-established PPA for installing a specific Python version on
-# Ubuntu, used here to get 3.11 to match the other two Dockerfiles.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    software-properties-common \
-    && add-apt-repository -y ppa:deadsnakes/ppa \
-    && apt-get update && apt-get install -y --no-install-recommends \
-    python3.11 \
-    python3.11-dev \
-    python3.11-venv \
-    build-essential \
-    curl \
-    ca-certificates \
     git \
-    ninja-build \
     libgl1 \
     libglib2.0-0 \
-    && rm -rf /var/lib/apt/lists/* \
-    && update-alternatives --install /usr/bin/python3 python3 /usr/bin/python3.11 1 \
-    && update-alternatives --install /usr/bin/python python /usr/bin/python3.11 1
+    && rm -rf /var/lib/apt/lists/*
 
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 
-# 1) Pin torch to a CUDA 12.6 build — VERIFY this matches your host's nvcc
-#    major version (11.x hosts should use a cu11x index instead; a
-#    cu13x/nvcc-12 or cu12x/nvcc-13 mismatch will break the flash-attn
-#    build below). See the model card's "torch / CUDA" note.
-#
-# torch 2.13's cu126 build pulls in a `cuda-toolkit` PyPI meta-package
-# (several hundred MB from pypi.nvidia.com) as a real dependency — this
-# wasn't true of older torch releases and I only learned about it from a
-# failed build, not from the model card. UV_HTTP_TIMEOUT above (default is
-# much shorter) is the fix for the specific "operation timed out" error;
-# --mount=type=cache means a retry after a transient failure re-fetches
-# only what didn't finish, not everything from scratch.
-RUN --mount=type=cache,target=/root/.cache/uv \
-    uv pip install --system torch==2.13.0 torchvision==0.28.0 \
-    --index-url https://download.pytorch.org/whl/cu126
-
-# 2) Clone the model repo for its pinned requirements.txt + the `mage_flow`
-#    package itself (not on PyPI as of writing — installed from source).
+# 1) Clone Mage-Flow source
 RUN git clone --depth=1 https://github.com/microsoft/Mage.git /opt/mage-flow
 WORKDIR /opt/mage-flow/mage_flow
 
+# 2) Patch internal hardcoded HuggingFace repo references in mage_flow package
+RUN find /opt/mage-flow/mage_flow -type f -name "*.py" -exec sed -i 's|microsoft/Mage-Flow-Edit-Turbo|mage-flow-community/Mage-Flow-Edit-Turbo|g' {} +
+
+# 3) Strip unpinned torch from requirements.txt
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv pip install --system -r requirements.txt && \
+    grep -vE "^(torch|torchvision|torchaudio)" requirements.txt > /tmp/reqs_clean.txt && \
+    uv pip install --system -r /tmp/reqs_clean.txt && \
     uv pip install --system -e . --no-deps
 
-# 3) flash-attn — build isolation off, compiles against the torch installed
-#    above, now against a real nvcc (CUDA_HOME is set at the top of this
-#    file, pointing at the devel image's toolkit install). This step is
-#    genuinely slow (real CUDA extension compile, not a wheel download) —
-#    expect several minutes, not seconds.
-RUN uv pip install --system setuptools wheel ninja
-    # uv pip install --system --no-build-isolation flash-attn==2.8.3
+# 4) Install pre-compiled flash-attn wheel
+RUN uv pip install --system \
+    https://github.com/Dao-AILab/flash-attention/releases/download/v2.8.3.post1/flash_attn-2.8.3.post1+cu12torch2.4cxx11abiFALSE-cp311-cp311-linux_x86_64.whl
+
+# 5) Install SageAttention & Triton
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv pip install --system sageattention triton
 
 WORKDIR /app
 COPY requirements.base.txt ./
-RUN --mount=type=cache,target=/root/.cache/uv \
-    uv pip install --system -r requirements.base.txt
 
-# requirements.base.txt above pins huggingface_hub==0.25.2 (fine for the
-# other containers that share it — api/worker-preprocessing/comfyui don't
-# touch DDUF-format repos at all). That install runs AFTER Mage-Flow's own
-# requirements.txt though, and since installs in one environment are
-# cumulative with whichever runs last winning, it was silently downgrading
-# whatever huggingface_hub version Mage-Flow's own requirements wanted —
-# DDUF tooling only landed in huggingface_hub 0.27.0, so this is almost
-# certainly what caused the DDUF error. Force it back up as the last word
-# in THIS container specifically, rather than bumping the shared
-# requirements.base.txt (which would affect three other containers that
-# are working fine right now, for a fix only this one needs).
+# 6) Install base requirements
+RUN --mount=type=cache,target=/root/.cache/uv \
+    grep -vE "^(torch|torchvision|torchaudio)" requirements.base.txt > /tmp/base_clean.txt && \
+    uv pip install --system -r /tmp/base_clean.txt
+
+# 7) Enforce DDUF and Qwen3-VL overrides
 RUN uv pip install --system --upgrade "transformers>=4.49.0" "huggingface_hub>=0.27.1,<1.0.0"
 
 COPY . .
