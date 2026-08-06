@@ -81,8 +81,8 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 #    file, pointing at the devel image's toolkit install). This step is
 #    genuinely slow (real CUDA extension compile, not a wheel download) —
 #    expect several minutes, not seconds.
-RUN uv pip install --system setuptools wheel ninja && \
-    uv pip install --system --no-build-isolation flash-attn==2.8.3
+RUN uv pip install --system setuptools wheel ninja
+    # uv pip install --system --no-build-isolation flash-attn==2.8.3
 
 WORKDIR /app
 COPY requirements.base.txt ./
