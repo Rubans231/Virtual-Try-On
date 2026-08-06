@@ -103,10 +103,20 @@ app/core/generation/
 
 ## Reference examples in this repo
 
-- **`sdxl_backend.py`** — a complete, runnable example of a new *local*
-  backend (loads its own diffusers pipeline + IP-Adapter). Not yet
-  benchmarked against the existing two — treat the model ID / scales as a
-  starting point.
+- **`mage_flow_backend.py`** — a complete, real backend around
+  [microsoft/Mage-Flow-Edit-Turbo](https://huggingface.co/microsoft/Mage-Flow-Edit-Turbo)
+  (released April 2026), a 4B instruction-based image editor. Unlike the
+  other two routes, it doesn't need a mask, pose estimation, or a
+  ComfyUI workflow graph — its `edit()` API takes a *list* of reference
+  images per prompt, so the person photo and garment photo go in together
+  with a text instruction and the model composites them directly. Runs in
+  bf16 (~18-20GB peak VRAM at 1024² per the model card — no quantized
+  build exists yet), on its own dedicated image (`Dockerfile.mageflow`,
+  `mageflow` Compose profile) since it needs a much newer torch/CUDA stack
+  than the other routes. Not in `GENERATION_BACKENDS_ENABLED` by default —
+  opt in once you've confirmed VRAM headroom.
+- **`sdxl_backend.py`** — a worked example of adding a new *local*
+  backend (not benchmarked, clearly marked as a reference).
 - **`krea_backend.py`** — a template for a new *hosted API* backend. Left
   intentionally unimplemented (raises on use) because I don't have a
   verified current Krea API contract to build against — filling in
