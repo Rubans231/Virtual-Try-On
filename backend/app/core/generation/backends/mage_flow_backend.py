@@ -36,6 +36,7 @@ whole vision encoder + cross-modal merger on top of the Qwen3 backbone,
 not just a quantization of the same checkpoint), loaded via standard HF
 transformers. Different weights, different formats, different runtimes.
 """
+
 from __future__ import annotations
 
 from typing import Any, Dict, Tuple
@@ -62,7 +63,9 @@ class _MageFlowPipelineHolder:
         import torch
         from mage_flow import MageFlowPipeline
 
-        kwargs: Dict[str, Any] = {"device": "cuda" if torch.cuda.is_available() else "cpu"}
+        kwargs: Dict[str, Any] = {
+            "device": "cuda" if torch.cuda.is_available() else "cpu"
+        }
 
         if text_encoder_quantization in ("4bit", "8bit"):
             # NOT verified against mage_flow's actual from_pretrained signature —
@@ -134,7 +137,7 @@ DEFAULT_TRYON_PROMPT = (
 class MageFlowEditBackend(ImageGenerationBackend):
     name = "mage_flow_edit"
 
-    def __init__(self, model_id: str = "microsoft/Mage-Flow-Edit-Turbo") -> None:
+    def __init__(self, model_id: str = "natalie5/Mage-Flow-Edit-Turbo") -> None:
         from app.core.config import settings
 
         self._model_id = model_id
@@ -147,10 +150,15 @@ class MageFlowEditBackend(ImageGenerationBackend):
         self, person_image_path: str, garment_image_path: str, **kwargs: Any
     ) -> Tuple[str, Dict[str, Any]]:
         try:
-            _holder.load(self._model_id, text_encoder_quantization=self._text_encoder_quantization)
+            _holder.load(
+                self._model_id,
+                text_encoder_quantization=self._text_encoder_quantization,
+            )
         except Exception as exc:
             raise ModelLoadError(
-                f"Could not load Mage-Flow-Edit-Turbo: {exc}", backend=self.name, cause=exc
+                f"Could not load Mage-Flow-Edit-Turbo: {exc}",
+                backend=self.name,
+                cause=exc,
             ) from exc
 
         prompt = kwargs.get("prompt", DEFAULT_TRYON_PROMPT)
@@ -178,11 +186,15 @@ class MageFlowEditBackend(ImageGenerationBackend):
             )
         except Exception as exc:
             raise InferenceError(
-                f"Mage-Flow-Edit-Turbo inference failed: {exc}", backend=self.name, cause=exc
+                f"Mage-Flow-Edit-Turbo inference failed: {exc}",
+                backend=self.name,
+                cause=exc,
             ) from exc
 
         if not results:
-            raise InferenceError("Mage-Flow-Edit-Turbo returned no output image", backend=self.name)
+            raise InferenceError(
+                "Mage-Flow-Edit-Turbo returned no output image", backend=self.name
+            )
 
         output_path = person_image_path.rsplit(".", 1)[0] + "_mageflow_tryon.png"
         results[0].save(output_path)
@@ -198,7 +210,9 @@ class MageFlowEditBackend(ImageGenerationBackend):
         }
 
     def warmup(self) -> None:
-        _holder.load(self._model_id, text_encoder_quantization=self._text_encoder_quantization)
+        _holder.load(
+            self._model_id, text_encoder_quantization=self._text_encoder_quantization
+        )
 
     def shutdown(self) -> None:
         _holder.unload()
