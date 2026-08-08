@@ -1,0 +1,39 @@
+FROM python:3.11-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+WORKDIR /app
+
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    curl \
+    ca-certificates \
+    git \
+    libgl1 \
+    libglib2.0-0 \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY requirements/base.txt requirements/rembg.txt requirements/dev.txt ./requirements/
+
+ENV UV_PROGRESS=auto
+
+# This is the actual fix for the reported bug: worker-preprocessing used to
+# share vton-backend:latest (built from the old shared Dockerfile), which
+# installed requirements.base.txt - and that file included
+# sentence-transformers, which transitively demanded torch even though
+# worker-preprocessing (rembg + a Gemini API call, see
+# app.core.celery_app's task_routes comment: "no GPU, no torch") never
+# needed it. This build now literally cannot resolve torch - it's not
+# reachable from anything in base.txt or rembg.txt.
+RUN --mount=type=cache,target=/root/.cache/uv,id=preprocessing \
+    uv pip install --system \
+    -r requirements/base.txt \
+    -r requirements/rembg.txt \
+    -r requirements/dev.txt
+
+COPY . .
+
+CMD ["celery", "-A", "app.core.celery_app", "worker", "--loglevel=info", "-P", "solo", "-Q", "preprocessing"]

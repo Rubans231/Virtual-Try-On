@@ -1,0 +1,39 @@
+FROM python:3.11-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+WORKDIR /app
+
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    curl \
+    ca-certificates \
+    git \
+    ffmpeg \
+    libgl1 \
+    libglib2.0-0 \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY requirements/base.txt requirements/stylist.txt requirements/dev.txt ./requirements/
+
+ENV UV_PROGRESS=auto
+
+# Own cache id ("api") so this build's wheel resolution never shares a
+# BuildKit cache namespace with a GPU-pinned build (worker-mageflow's
+# "mageflow" cache id, etc). requirements/stylist.txt pins a CPU-only torch
+# build specifically so this can never collide with anyone's CUDA wheel
+# even if the caches were shared.
+RUN --mount=type=cache,target=/root/.cache/uv,id=api \
+    uv pip install --system \
+    -r requirements/base.txt \
+    -r requirements/stylist.txt \
+    -r requirements/dev.txt
+
+COPY . .
+
+EXPOSE 8000
+
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

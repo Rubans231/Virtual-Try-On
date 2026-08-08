@@ -1,0 +1,38 @@
+FROM python:3.11-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+WORKDIR /app
+
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    curl \
+    ca-certificates \
+    git \
+    ffmpeg \
+    libgl1 \
+    libglib2.0-0 \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY requirements/base.txt requirements/flux2_klein.txt requirements/dev.txt ./requirements/
+
+ENV UV_PROGRESS=auto
+
+# Serves worker-transformer + comfyui only (was the shared Dockerfile for
+# api too - split out into Dockerfile.api since api needed
+# requirements/stylist.txt and these two services don't).
+RUN --mount=type=cache,target=/root/.cache/uv,id=transformer \
+    uv pip install --system \
+    -r requirements/base.txt \
+    -r requirements/flux2_klein.txt \
+    -r requirements/dev.txt
+
+COPY . .
+
+EXPOSE 8000
+EXPOSE 8188
+
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

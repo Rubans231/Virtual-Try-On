@@ -1,7 +1,9 @@
 services:
   api:
-    build: ./backend
-    image: vton-backend:latest
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.api
+    image: vton-api:latest
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
     ports:
       - "8000:8000"
@@ -19,8 +21,10 @@ services:
       - rabbitmq
 
   worker-preprocessing:
-    build: ./backend
-    image: vton-backend:latest
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.preprocessing
+    image: vton-preprocessing:latest
     command: celery -A app.core.celery_app worker --loglevel=info -P solo -Q preprocessing
     volumes:
       - ./backend:/app
@@ -62,8 +66,10 @@ services:
 
   worker-transformer:
     profiles: [transformer]
-    build: ./backend
-    image: vton-backend:latest
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.transformer
+    image: vton-transformer:latest
     command: celery -A app.core.celery_app worker --loglevel=info -P solo -Q gpu-transformer
     volumes:
       - ./backend:/app
@@ -85,8 +91,10 @@ services:
   # guarded to only run once (see the script for the exact checks).
   comfyui:
     profiles: [transformer]
-    build: ./backend
-    image: vton-backend:latest
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.transformer
+    image: vton-transformer:latest
     command: python -m app.core.scripts.launch_comfy
     environment:
       - PYTHONUNBUFFERED=1
@@ -155,6 +163,7 @@ services:
       - ./backend:/app
       - huggingface_cache:/root/.cache/huggingface
     environment:
+      - PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
       - POSTGRES_SERVER=db
       - REDIS_HOST=redis
       - RABBITMQ_HOST=rabbitmq
@@ -189,6 +198,7 @@ services:
     environment:
       - RABBITMQ_DEFAULT_USER=guest
       - RABBITMQ_DEFAULT_PASS=guest
+      - RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS=-rabbit consumer_timeout 7200000
 
 volumes:
   postgres_data:

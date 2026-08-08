@@ -1,17 +1,16 @@
 FROM python:3.11-slim
-# Upgraded from 3.10 alongside the other two Dockerfiles. This is the one
-# to watch: Detectron2 is built from source below (not a prebuilt wheel),
+# Upgraded from 3.10 alongside the other Dockerfiles. This is the one to
+# watch: Detectron2 is built from source below (not a prebuilt wheel),
 # which generally adapts to whatever Python/torch is present rather than
-# needing an exact prebuilt-wheel version match — general guidance says
+# needing an exact prebuilt-wheel version match - general guidance says
 # 3.8-3.11 is fine, and I found a report of this exact from-source pattern
-# working on 3.11 — but Detectron2's build has a history of being fragile
+# working on 3.11 - but Detectron2's build has a history of being fragile
 # about exact version combinations, and I can't build/test this myself
 # (no GPU in this sandbox). If this Dockerfile is the one that breaks,
 # that's why.
 
 WORKDIR /app
 
-# Install system dependencies (for rembg and building python packages)
 RUN apt-get update && apt-get install -y \
     build-essential \
     libgl1 \
@@ -19,24 +18,28 @@ RUN apt-get update && apt-get install -y \
     git \
     && rm -rf /var/lib/apt/lists/*
 
+COPY requirements/stable_diffusion.txt requirements/stable_diffusion.txt
 
-COPY requirements.txt .
-# Install torch first because detectron2 needs it for setup.py
-RUN pip install --no-cache-dir torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu118
+# Install torch first (pinned to this exact index) because detectron2 needs
+# it for setup.py. requirements/stable_diffusion.txt deliberately has no
+# torch/torchvision/torchaudio lines of its own, so the install below can't
+# get silently upgraded away from cu118 by anything pulled in afterward -
+# see the comment at the top of that file for why that matters.
+RUN --mount=type=cache,target=/root/.cache/pip,id=inpainting \
+    pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu118
 
 # Clone Detectron2 to get the Projects (DensePose) which are not in the pip package
 RUN git clone https://github.com/facebookresearch/detectron2.git /opt/detectron2 && \
     pip install -e /opt/detectron2
 
-RUN pip install --no-cache-dir -r requirements.txt
+RUN --mount=type=cache,target=/root/.cache/pip,id=inpainting \
+    pip install -r requirements/stable_diffusion.txt
 
 # Add DensePose to Python Path
 ENV PYTHONPATH=$PYTHONPATH:/opt/detectron2/projects/DensePose
 
 COPY . .
 
-# Expose port (FastAPI)
 EXPOSE 8000
 
-# Default command (overridden by docker-compose)
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

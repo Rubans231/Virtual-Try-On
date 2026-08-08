@@ -23,30 +23,36 @@ WORKDIR /opt/mage-flow/mage_flow
 # 2) Patch internal hardcoded HuggingFace repo references in mage_flow package
 RUN find /opt/mage-flow/mage_flow -type f -name "*.py" -exec sed -i 's|microsoft/Mage-Flow-Edit-Turbo|mage-flow-community/Mage-Flow-Edit-Turbo|g' {} +
 
-# 3) Strip unpinned torch from requirements.txt
-RUN --mount=type=cache,target=/root/.cache/uv \
+# 3) Strip unpinned torch from the upstream repo's own requirements.txt and
+#    install it. This file comes from the cloned GitHub repo, not this repo,
+#    so it can't be pre-cleaned - has to be stripped here at build time.
+RUN --mount=type=cache,target=/root/.cache/uv,id=mageflow \
     grep -vE "^(torch|torchvision|torchaudio)" requirements.txt > /tmp/reqs_clean.txt && \
     uv pip install --system -r /tmp/reqs_clean.txt && \
     uv pip install --system -e . --no-deps
 
-# 4) Install pre-compiled flash-attn wheel
-RUN uv pip install --system \
-    https://github.com/Dao-AILab/flash-attention/releases/download/v2.8.3.post1/flash_attn-2.8.3.post1+cu12torch2.4cxx11abiFALSE-cp311-cp311-linux_x86_64.whl
-
-# 5) Install SageAttention & Triton
-RUN --mount=type=cache,target=/root/.cache/uv \
-    uv pip install --system sageattention triton
-
 WORKDIR /app
-COPY requirements.base.txt ./
+COPY requirements/base.txt requirements/mage_flow.txt ./requirements/
 
-# 6) Install base requirements
-RUN --mount=type=cache,target=/root/.cache/uv \
-    grep -vE "^(torch|torchvision|torchaudio)" requirements.base.txt > /tmp/base_clean.txt && \
-    uv pip install --system -r /tmp/base_clean.txt
-
-# 7) Enforce DDUF and Qwen3-VL overrides
-RUN uv pip install --system --upgrade "transformers>=4.49.0" "huggingface_hub>=0.27.1,<1.0.0"
+# 4) Install base requirements + the mage_flow extras (flash-attn wheel,
+#    sageattention, triton, transformers/huggingface_hub overrides - see
+#    requirements/mage_flow.txt for why the flash-attn URL has to match
+#    this exact base image's torch/CUDA build).
+#
+#    This step used to install the OLD requirements.base.txt, which
+#    included sentence-transformers - that package's unpinned torch
+#    dependency is what was overwriting this image's pinned
+#    2.4.0+cu12.1 torch with whatever "latest torch" resolves to on
+#    PyPI right now, breaking ABI compatibility with the flash-attn wheel
+#    below and silently corrupting attention output (no exception -
+#    the mismatch happens at the compiled CUDA kernel level, which is
+#    exactly why it presented as a "successful" task that just returned a
+#    white image). requirements/base.txt no longer contains anything that
+#    can resolve torch transitively - see the comment at its top.
+RUN --mount=type=cache,target=/root/.cache/uv,id=mageflow \
+    uv pip install --system \
+    -r requirements/base.txt \
+    -r requirements/mage_flow.txt
 
 COPY . .
 
