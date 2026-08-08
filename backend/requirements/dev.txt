@@ -1,0 +1,9 @@
+# Test-only dependencies. Install alongside a service's own requirements:
+#   pip install -r requirements/base.txt -r requirements/dev.txt
+# (base.txt is enough for the generation-layer tests - they don't need
+# torch/diffusers/rembg, since those imports are lazy inside each backend's
+# methods, not at module load time.)
+
+pytest>=8.0.0
+pytest-asyncio>=0.23.0
+ruff>=0.3.0

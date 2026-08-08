@@ -1,0 +1,17 @@
+# worker-mageflow only. Layered on top of the upstream mage_flow package's
+# own requirements.txt (installed separately in Dockerfile.mageflow, with
+# its torch/torchvision/torchaudio lines stripped - that part has to stay a
+# separate step since it comes from the cloned GitHub repo, not this repo).
+#
+# Base image is pytorch/pytorch:2.4.0-cuda12.1-cudnn9-runtime - torch is
+# already present and pinned before anything in this file installs. The
+# flash-attn wheel below is a prebuilt binary matched EXACTLY to that
+# combination (cu12, torch2.4, cp311, cxx11abiFALSE). If you ever bump the
+# base image's torch/CUDA version, this URL has to change to match, or
+# you'll reproduce the exact bug this whole restructure was for: a
+# flash-attn binary built against one torch/CUDA ABI silently corrupting
+# attention output under a different one, at runtime, with no exception.
+https://github.com/Dao-AILab/flash-attention/releases/download/v2.8.3.post1/flash_attn-2.8.3.post1+cu12torch2.4cxx11abiFALSE-cp311-cp311-linux_x86_64.whl
+sageattention
+triton
+transformers>=4.49.0

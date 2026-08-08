@@ -1,0 +1,6 @@
+# worker-preprocessing only. rembg[gpu] pulls in onnxruntime-gpu, not torch -
+# it has never been the source of the torch/CUDA contamination, but it gets
+# its own file anyway (as asked) so worker-preprocessing's build is a
+# complete, self-contained statement of what that service actually needs:
+# requirements/base.txt + requirements/rembg.txt, nothing else, ever.
+rembg[gpu]==2.0.55

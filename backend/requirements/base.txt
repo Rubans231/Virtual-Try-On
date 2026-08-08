@@ -1,0 +1,28 @@
+# Shared by every service - api, worker-preprocessing, worker-inpainting,
+# worker-transformer, worker-mageflow, comfyui. Nothing in this file may
+# depend on torch, even transitively - that was the actual bug: the old
+# requirements.base.txt included sentence-transformers, which declares an
+# unpinned `torch` install dependency of its own. Every service that
+# installed this file (including worker-mageflow, which needs torch
+# 2.4.0+cu12.1 to match its prebuilt flash-attn wheel) was transitively
+# pulling in whatever "latest torch" PyPI resolves to today - which can
+# mean a newer bundled-CUDA build than the flash-attn wheel was compiled
+# against, silently breaking attention at the ABI level (no exception -
+# just wrong numbers, which is how you get a white/NaN output with a
+# "successful" task). sentence-transformers now lives in requirements/stylist.txt,
+# installed only where it's actually imported (api - see app/core/embeddings.py).
+fastapi==0.109.2
+uvicorn[standard]==0.27.1
+celery==5.3.6
+redis==5.0.1
+sqlalchemy==2.0.27
+psycopg2-binary==2.9.9
+python-multipart==0.0.9
+python-dotenv==1.0.1
+pydantic==2.6.1
+pydantic-settings==2.1.0
+pillow==10.2.0
+httpx==0.26.0
+google-generativeai==0.3.2
+pgvector==0.2.5
+huggingface_hub>=0.27.1,<1.0.0

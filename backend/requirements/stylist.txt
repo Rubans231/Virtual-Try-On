@@ -1,0 +1,15 @@
+# api only (app/core/embeddings.py + app/core/stylist/retrieval.py import
+# this - nothing else does. grep confirms: `grep -rln "sentence_transformers"
+# --include=*.py .` returns exactly one file). This is the package that was
+# quietly deciding "latest torch" for every service that shared the old
+# requirements.base.txt, including worker-mageflow. The embedding model
+# itself is forced to device="cpu" at runtime (see EmbeddingService in
+# embeddings.py) specifically to leave GPU memory for the real VTON models,
+# so there's no reason to let its install pull a CUDA wheel at all - pin
+# the CPU-only torch build explicitly. This is also what makes it safe for
+# this file to keep living alongside GPU-pinned services if the service
+# layout ever changes: a CPU-only torch install can't collide with anyone
+# else's CUDA-tagged one, because it never touches the CUDA library paths.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.4.0+cpu
+sentence-transformers==2.5.1

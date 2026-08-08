@@ -1,0 +1,30 @@
+# worker-inpainting only (Dockerfile.inpainting). SD 1.5 + DensePose + IP-Adapter.
+#
+# torch/torchvision/torchaudio are NOT listed here on purpose - they're
+# installed by Dockerfile.inpainting via an explicit
+# `--index-url https://download.pytorch.org/whl/cu118` BEFORE this file is
+# installed (Detectron2's setup.py needs torch present at build time). If
+# an unpinned `torch` line existed here too, pip/uv would be free to
+# "resolve" it against a stricter transitive constraint from any package
+# below and silently fetch a fresh build from default PyPI - without the
+# cu118 index-url - the exact class of bug that broke worker-mageflow.
+# Detectron2 itself also isn't listed here - it's built from source via a
+# separate `git clone` step in the Dockerfile, not a normal pip requirement.
+#
+# Caveat: diffusers/transformers/accelerate below are still unpinned
+# (preserving current behavior - I don't have a tested-known-good version
+# set for this path to pin them to). That's the same category of risk this
+# file exists to avoid for torch specifically: an unpinned package here
+# COULD in principle demand a newer torch than cu118 provides during
+# resolution. If you ever see this path start silently pulling a different
+# torch build the way mageflow did, `pip freeze` a build you know works and
+# pin these three exactly - that removes the ambiguity entirely.
+diffusers
+transformers
+accelerate
+opencv-python
+mediapipe
+einops
+onnxruntime-gpu
+av>=8.0.3
+scipy>=1.5.4
