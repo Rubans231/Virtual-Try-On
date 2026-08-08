@@ -3,11 +3,6 @@ import json
 from uuid import UUID
 
 from app.core.celery_app import celery_app
-from PIL import Image
-from rembg import remove
-
-from app.db.session import SessionLocal
-from app.models.garment import Garment
 
 
 @celery_app.task(name="app.worker.tasks.remove_background_task")
@@ -17,6 +12,12 @@ def remove_background_task(input_path: str, output_path: str, garment_id: str):
     resizes to standard VTON size (768x1024), and saves to output_path.
     Updates the Garment record in DB.
     """
+    from PIL import Image
+    from rembg import remove
+
+    from app.db.session import SessionLocal
+    from app.models.garment import Garment
+
     try:
         # Load image
         with open(input_path, "rb") as input_file:
